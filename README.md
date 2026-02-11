@@ -1,0 +1,28 @@
+# Pine
+
+A workspace for agentic development.
+
+Spawn, organize, and manage Claude Code sessions in a desktop app. Each agent gets a named terminal, grouping, and session persistence. Close the app, reopen, click an agent — you're back in the same conversation.
+
+Not an IDE — the control plane that sits alongside your IDE.
+
+## Features
+
+- **Agents** — Each agent is an embedded terminal running a Claude Code session
+- **Naming** — Label agents however you want
+- **Groups** — Organize agents into collapsible folders (by project, feature, whatever)
+- **Persistence** — Session IDs saved across restarts, resume via `claude --resume`
+- **Status** — See which agents are running or stopped
+
+## Tech
+
+- [Electron](https://www.electronjs.org/) (desktop framework)
+- [React](https://react.dev/) (frontend UI)
+- [xterm.js](https://xtermjs.org/) (terminal emulation)
+- [node-pty](https://github.com/microsoft/node-pty) (PTY management)
+- Local state at `~/.pine/`
+- macOS first
+
+## Status
+
+Early development.
