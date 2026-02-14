@@ -104,7 +104,7 @@
   border: none;
   background: none;
   color: var(--text-tertiary);
-  font-size: 10px;
+  font-size: calc(10px * var(--ui-scale));
   cursor: pointer;
   opacity: 0;
   transition: all var(--transition-fast);

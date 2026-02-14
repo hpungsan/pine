@@ -6,6 +6,8 @@ export function SettingsPanel() {
   const setTheme = useAppStore((s) => s.setTheme)
   const fontSize = useAppStore((s) => s.fontSize)
   const setFontSize = useAppStore((s) => s.setFontSize)
+  const uiScale = useAppStore((s) => s.uiScale)
+  const setUiScale = useAppStore((s) => s.setUiScale)
 
   return (
     <div className={styles.settings}>
@@ -25,7 +27,7 @@ export function SettingsPanel() {
             </button>
           </div>
           <div className={styles.row}>
-            <span className={styles.label}>Font size</span>
+            <span className={styles.label}>Terminal font size</span>
             <div className={styles.stepper}>
               <button
                 className={styles.stepperButton}
@@ -39,6 +41,26 @@ export function SettingsPanel() {
                 className={styles.stepperButton}
                 onClick={() => setFontSize(fontSize + 1)}
                 disabled={fontSize >= 32}
+              >
+                +
+              </button>
+            </div>
+          </div>
+          <div className={styles.row}>
+            <span className={styles.label}>UI font size</span>
+            <div className={styles.stepper}>
+              <button
+                className={styles.stepperButton}
+                onClick={() => setUiScale(uiScale - 0.1)}
+                disabled={Math.round(uiScale * 10) <= 8}
+              >
+                -
+              </button>
+              <span className={styles.stepperValue}>{Math.round(uiScale * 100)}%</span>
+              <button
+                className={styles.stepperButton}
+                onClick={() => setUiScale(uiScale + 0.1)}
+                disabled={Math.round(uiScale * 10) >= 14}
               >
                 +
               </button>

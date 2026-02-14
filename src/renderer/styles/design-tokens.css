@@ -43,12 +43,13 @@
   /* Typography */
   --font-mono: 'SF Mono', 'Menlo', 'Cascadia Code', 'JetBrains Mono', monospace;
   --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
-  --text-xs: 10px;
-  --text-sm: 11px;
-  --text-base: 12px;
-  --text-md: 13px;
-  --text-lg: 14px;
-  --text-xl: 16px;
+  --ui-scale: 1;
+  --text-xs: calc(10px * var(--ui-scale));
+  --text-sm: calc(11px * var(--ui-scale));
+  --text-base: calc(12px * var(--ui-scale));
+  --text-md: calc(13px * var(--ui-scale));
+  --text-lg: calc(14px * var(--ui-scale));
+  --text-xl: calc(16px * var(--ui-scale));
   --weight-normal: 400;
   --weight-medium: 500;
   --weight-semibold: 600;

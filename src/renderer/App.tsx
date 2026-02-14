@@ -66,7 +66,7 @@ export function App() {
                 {!settingsOpen && hasAgents && attachedAgentsWithPty.length === 0 && !activeAgentId && (
                   <div className={styles.welcome}>
                     <div className={styles.welcomeHint}>
-                      Click an agent to resume or reattach its session.
+                      Click an agent to resume and reattach its session.
                     </div>
                   </div>
                 )}

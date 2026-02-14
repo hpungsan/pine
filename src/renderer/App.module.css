@@ -29,7 +29,7 @@
 }
 
 .welcomeTitle {
-  font-size: 24px;
+  font-size: calc(24px * var(--ui-scale));
   font-weight: var(--weight-semibold);
   color: var(--text-tertiary);
   font-family: var(--font-mono);

@@ -110,7 +110,7 @@
 }
 
 .stepperValue {
-  min-width: 28px;
+  min-width: 3ch;
   text-align: center;
   font-size: var(--text-md);
   font-family: var(--font-mono);

@@ -34,6 +34,7 @@ export interface GlobalPersistedState {
   projects: ProjectMeta[]
   theme: 'light' | 'dark'
   fontSize: number
+  uiScale: number
 }
 
 // Per-project persisted state (projects/<id>.json)
@@ -66,6 +67,7 @@ export interface AppState {
   // Global settings
   theme: 'light' | 'dark'
   fontSize: number
+  uiScale: number
   settingsOpen: boolean
   confirmDialog: ConfirmDialogState | null
 
@@ -83,6 +85,7 @@ export interface AppState {
   // Theme/font/settings/dialog actions
   setTheme: (theme: 'light' | 'dark') => void
   setFontSize: (size: number) => void
+  setUiScale: (scale: number) => void
   zoomIn: () => void
   zoomOut: () => void
   zoomReset: () => void

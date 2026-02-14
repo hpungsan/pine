@@ -55,6 +55,25 @@ Allow users to paste or drag-and-drop images into agent terminals. Claude Code s
 
 **Decision:** Defer. Functional but not seamless. Revisit if Claude Code adds a programmatic image attachment mechanism.
 
+### Workspace Persistence Toggle
+
+Global setting (default: on). When off, Pine starts fresh — project list persists but workspaces and agents are not restored on launch. Each project gets an empty default workspace instead of loading saved state.
+
+**Use case:** Users who prefer a clean slate each session. Claude Code sessions still exist in `~/.claude/` and can be resumed manually, but Pine doesn't auto-restore the workspace tree.
+
+**Implementation:** Skip loading `workspaces`/`activeAgentId` from `ProjectPersistedState` during hydration when the flag is off. Create a fresh default workspace per project instead.
+
+### Claude Data Cleanup
+
+Settings action to purge Claude Code's local data directories. Two tiers:
+
+- **Clear cache** (safe): `debug/`, `cache/`, `paste-cache/`, `file-history/`
+- **Clear all session data** (destructive, confirmation required): `projects/`, `plans/`, `todos/`, `session-env/`, `tasks/`
+
+**Use case:** Disk hygiene. Claude Code accumulates session data over time with no built-in cleanup. Users currently `rm -rf` these manually.
+
+**Implementation:** IPC handler that shells out to `rm -rf` on selected `~/.claude/` subdirectories. Settings UI with a button that opens a confirmation dialog listing what will be deleted.
+
 ### xterm.js Destroy + Reconstruct
 
 Tear down xterm instances for inactive agents to reclaim memory, reconstructing from serialized state on switch.

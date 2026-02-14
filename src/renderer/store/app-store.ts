@@ -24,6 +24,7 @@ function getGlobalSlice(): GlobalPersistedState {
     projects: state.projects,
     theme: state.theme,
     fontSize: state.fontSize,
+    uiScale: state.uiScale,
   }
 }
 
@@ -146,6 +147,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   // Global settings
   theme: 'dark',
   fontSize: 13,
+  uiScale: 1.0,
   settingsOpen: false,
   confirmDialog: null,
 
@@ -178,6 +180,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   setFontSize: (size) => {
     const clamped = Math.min(Math.max(size, 8), 32)
     set({ fontSize: clamped })
+    debouncedSave()
+  },
+  setUiScale: (scale) => {
+    const clamped = Math.round(Math.min(Math.max(scale, 0.8), 1.4) * 10) / 10
+    set({ uiScale: clamped })
     debouncedSave()
   },
   zoomIn: () => {
@@ -711,6 +718,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     const theme = globalData.theme ?? 'dark'
     const fontSize = globalData.fontSize ?? 13
+    const uiScale = globalData.uiScale ?? 1.0
     const projects = globalData.projects ?? []
     const activeProjectId = globalData.activeProjectId ?? null
 
@@ -731,6 +739,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         set({
           theme,
           fontSize,
+          uiScale,
           projects,
           activeProjectId,
           projectName: projectData.name,
@@ -743,7 +752,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     }
 
-    set({ theme, fontSize, projects, activeProjectId: null })
+    set({ theme, fontSize, uiScale, projects, activeProjectId: null })
   },
 
   persist: () => {
