@@ -6,18 +6,19 @@ A workspace for agentic development. Desktop app (Electron) for managing Claude 
 
 ```
 CLAUDE.md                — Project context for Claude Code
-docs/DESIGN.md           — Design doc (Phase 1 spec, data model, tech)
+docs/DESIGN.md           — Design doc (spec, data model, tech)
 docs/BACKLOG.md          — Deferred features, Phase 2/3
-dev/phase1.md            — Phase 1 implementation plan + milestones
+dev/BUILD.md             — Build & rebuild notes
 src/
   shared/
     ipc-channels.ts      — IPC channel name constants
   main/
     index.ts             — App lifecycle, window, menu bar (Terminal menu)
-    ipc.ts               — IPC handler registry (PTY, state, app)
+    ipc.ts               — IPC handler registry (PTY, state, git, project)
     pty-manager.ts       — PTY spawn/write/resize/destroy/reattach
+    git-service.ts       — Read-only git operations (branch, remote, root)
   preload/
-    index.ts             — contextBridge API (pty, state, app, menu)
+    index.ts             — contextBridge API (pty, state, git, project, app, menu)
   renderer/
     index.html           — HTML entry with CSP
     index.tsx            — React entry + hydration
@@ -30,14 +31,16 @@ src/
     hooks/
       useShortcuts.ts    — Menu event listeners (Cmd+J toggle, new terminal)
     store/
-      types.ts           — Group, Agent, BottomShell, AppState
-      app-store.ts       — Zustand store + persistence + bottom panel actions
+      types.ts           — Project, Workspace, Agent, AppState
+      app-store.ts       — Zustand store + persistence + project/workspace actions
     components/
       Sidebar/
-        Sidebar.tsx      — Groups > Agents navigation
+        Sidebar.tsx      — Project selector + Workspaces > Agents navigation
+        AgentMenu.tsx    — Agent overflow menu (⋮): stop, remove, copy session ID
         SettingsPanel.tsx — Theme toggle
         ConfirmDialog.tsx — Delete confirmation modal
-        NewAgentDialog.tsx — Name + CWD picker
+        NewAgentDialog.tsx — Agent name input
+        NewWorkspaceDialog.tsx — Workspace name + type
       TabBar/
         TabBar.tsx       — Agent tabs + settings tab + close buttons
       Terminal/
@@ -54,7 +57,7 @@ src/
 - **node-pty** — PTY management
 - **Zustand** — State management
 - **Allotment** — Split pane layout
-- **JSON** at `~/.pine/state.json` — State persistence
+- **JSON** — `~/.pine/state.json` (global) + `~/.pine/projects/<id>.json` (per-project)
 - **macOS first** — Cross-platform possible later via Electron
 
 ## Dev Commands
@@ -67,25 +70,60 @@ bun run build                    # Production build check
 
 ## Key Concepts
 
-- **Agent** — A named terminal session running Claude Code. Has a session ID for `--session-id`.
-- **Group** — A collapsible folder of agents.
-- **Bottom Shell** — An ephemeral utility shell (not Claude Code). Not persisted.
-- **Workspace** — Top-level container. Persisted to `~/.pine/state.json`.
+- **Project** — A repo or directory opened in Pine. Top-level container. Has git awareness (branch, remote URL) when inside a git repo. Non-git directories work in degraded mode.
+- **Workspace** — A collapsible folder of agents within a project. Has a type (`base` or `worktree` — worktree not implemented yet). Tracks current git branch.
+- **Agent** — A named terminal session running Claude Code. Has a session ID (`--session-id` for new, `--resume` for existing). CWD defaults to workspace path.
+- **Bottom Shell** — An ephemeral utility shell (not Claude Code). Not persisted. Opens in project directory.
+
+## Data Model
+
+```
+GlobalPersistedState (state.json)
+  ├── activeProjectId: string | null
+  ├── projects: ProjectMeta[]   — { id, name, path }
+  ├── theme: 'light' | 'dark'
+  └── fontSize: number
+
+ProjectPersistedState (projects/<id>.json)
+  ├── id, name, path
+  ├── remote: string | null     — git remote URL
+  ├── activeAgentId: string | null
+  └── workspaces: Workspace[]
+
+Workspace
+  ├── id, name
+  ├── type: 'base' | 'worktree'
+  ├── branch: string            — current git branch, '' if non-git
+  ├── path: string              — directory path
+  ├── collapsed: boolean
+  └── agents: Agent[]
+
+Agent
+  ├── id, name
+  ├── sessionId: string
+  ├── cwd: string | null        — reserved for future override; currently unused
+  ├── status: 'alive' | 'dead'
+  ├── ptyId: string | null      — runtime only
+  ├── attached: boolean          — runtime only, defaults true (tab visible vs background)
+  ├── createdAt, lastActiveAt: number
+```
 
 ## Design Decisions
 
-- Pine is Claude Code first. Session ID capture and `--session-id` are core.
+- Pine is Claude Code first. Session ID capture (`--session-id` for new, `--resume` for existing) is core.
 - Pine is not an IDE. No editor, no file tree, no LSP.
 - Local-first. No accounts, no cloud, no telemetry.
 - Each agent is a separate PTY + xterm.js instance.
-- All terminals stay in the DOM (`visibility:hidden`), only active one is visible. Preserves dimensions and scrollback.
+- All terminals stay in the DOM (`visibility:hidden`), only active one is visible. Preserves dimensions and scrollback. Detached agents also stay mounted to keep receiving PTY output.
 - Bottom panel stays mounted when hidden (Allotment `visible` prop) to preserve shell scrollback.
 - Agents marked dead on startup. Click to resume. Orphan PTYs killed on hydration.
 - Bottom shells register `onExit` listeners for auto-cleanup on natural exit.
-- Constellagent (`/Users/hpungsan/constellagent/desktop/`) is the reference codebase for patterns.
+- Per-project storage: global state in `state.json`, project data in `projects/<id>.json`.
+- Git awareness via `GitService` — shells out to `git` via `execFile`. Non-git directories allowed (degraded mode).
+- Project switcher in sidebar header. Opening a directory auto-detects git root.
 
 ## Current Phase
 
-**Phase 1: Workspace (MVP)** — Implemented. Session management UI with agents, groups, persistence, sidebar.
+**Project Model + Git Awareness** — Implemented. Restructured data model from `Group → Agent` to `Project → Workspace → Agent`. Per-project storage. Git branch display. Project switcher.
 
-Read `docs/DESIGN.md` for full Phase 1 spec. Read `docs/BACKLOG.md` for Phase 2+ and deferred features.
+Read `docs/DESIGN.md` for full spec. Read `docs/BACKLOG.md` for deferred features.

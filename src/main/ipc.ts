@@ -1,15 +1,27 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
-import { join } from 'path'
+import { join, resolve } from 'path'
 import { homedir } from 'os'
-import { mkdir, writeFile, readFile, rename } from 'fs/promises'
+import { mkdir, writeFile, readFile, rename, unlink, access } from 'fs/promises'
 import { mkdirSync, writeFileSync } from 'fs'
 import { IPC } from '../shared/ipc-channels'
 import { PtyManager } from './pty-manager'
+import { GitService } from './git-service'
 
 const ptyManager = new PtyManager()
+const gitService = new GitService()
 const STATE_DIR = join(homedir(), '.pine')
+const PROJECTS_DIR = join(STATE_DIR, 'projects')
 const STATE_FILE = join(STATE_DIR, 'state.json')
 const STATE_TMP = join(STATE_DIR, 'state.json.tmp')
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function safeProjectPath(id: string): string {
+  if (!UUID_RE.test(id)) throw new Error('Invalid project id')
+  const file = resolve(PROJECTS_DIR, `${id}.json`)
+  if (!file.startsWith(PROJECTS_DIR + '/')) throw new Error('Invalid project id')
+  return file
+}
 
 export function getPtyManager(): PtyManager {
   return ptyManager
@@ -39,12 +51,6 @@ export function registerIpcHandlers(): void {
     return ptyManager.list()
   })
 
-  ipcMain.handle(IPC.PTY_REATTACH, async (_e, ptyId: string) => {
-    const win = BrowserWindow.fromWebContents(_e.sender)
-    if (!win) throw new Error('No window found')
-    return ptyManager.reattach(ptyId, win.webContents)
-  })
-
   // ── State persistence ──
   ipcMain.handle(IPC.STATE_SAVE, async (_e, data: unknown) => {
     await mkdir(STATE_DIR, { recursive: true })
@@ -71,6 +77,62 @@ export function registerIpcHandlers(): void {
     }
   })
 
+  // ── Git handlers ──
+  ipcMain.handle(IPC.GIT_IS_REPO, async (_e, cwd: string) => {
+    return gitService.isRepo(cwd)
+  })
+
+  ipcMain.handle(IPC.GIT_GET_ROOT, async (_e, cwd: string) => {
+    return gitService.getRoot(cwd)
+  })
+
+  ipcMain.handle(IPC.GIT_GET_BRANCH, async (_e, cwd: string) => {
+    return gitService.getCurrentBranch(cwd)
+  })
+
+  ipcMain.handle(IPC.GIT_GET_REMOTE, async (_e, cwd: string) => {
+    return gitService.getRemoteUrl(cwd)
+  })
+
+  // ── Per-project persistence ──
+  ipcMain.handle(IPC.PROJECT_SAVE, async (_e, id: string, data: unknown) => {
+    const file = safeProjectPath(id)
+    await mkdir(PROJECTS_DIR, { recursive: true })
+    const tmp = file + '.tmp'
+    await writeFile(tmp, JSON.stringify(data, null, 2), 'utf-8')
+    await rename(tmp, file)
+  })
+
+  ipcMain.on(IPC.PROJECT_SAVE_SYNC, (event, id: string, data: unknown) => {
+    try {
+      const file = safeProjectPath(id)
+      mkdirSync(PROJECTS_DIR, { recursive: true })
+      writeFileSync(file, JSON.stringify(data, null, 2), 'utf-8')
+      event.returnValue = true
+    } catch {
+      event.returnValue = false
+    }
+  })
+
+  ipcMain.handle(IPC.PROJECT_LOAD, async (_e, id: string) => {
+    try {
+      const file = safeProjectPath(id)
+      const raw = await readFile(file, 'utf-8')
+      return JSON.parse(raw)
+    } catch {
+      return null
+    }
+  })
+
+  ipcMain.handle(IPC.PROJECT_DELETE, async (_e, id: string) => {
+    try {
+      const file = safeProjectPath(id)
+      await unlink(file)
+    } catch {
+      // File may not exist, that's fine
+    }
+  })
+
   // ── App handlers ──
   ipcMain.handle(IPC.APP_SELECT_DIRECTORY, async () => {
     const result = await dialog.showOpenDialog({
@@ -79,5 +141,18 @@ export function registerIpcHandlers(): void {
     })
     if (result.canceled || result.filePaths.length === 0) return null
     return result.filePaths[0]
+  })
+
+  // Check if a Claude Code session file exists on disk.
+  // Session files live at ~/.claude/projects/-<path-with-dashes>/<sessionId>.jsonl
+  ipcMain.handle(IPC.APP_CLAUDE_SESSION_EXISTS, async (_e, projectPath: string, sessionId: string) => {
+    const encoded = '-' + projectPath.split('/').filter(Boolean).join('-')
+    const file = join(homedir(), '.claude', 'projects', encoded, `${sessionId}.jsonl`)
+    try {
+      await access(file)
+      return true
+    } catch {
+      return false
+    }
   })
 }

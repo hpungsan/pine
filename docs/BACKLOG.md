@@ -43,6 +43,18 @@ UI for selecting the working directory when creating a new agent, instead of alw
 
 **Decision:** Defer. For Phase 1, default to the user's home directory or a configured default. Users can `cd` in the terminal.
 
+### Image Paste Support
+
+Allow users to paste or drag-and-drop images into agent terminals. Claude Code supports image file paths natively, but xterm.js has no built-in image paste handling.
+
+**Approach:** Intercept Ctrl+V at the Electron/DOM level before xterm.js consumes it. Use Electron's `clipboard.readImage()` to detect image data, save to a temp file (`~/.pine/tmp/paste-<timestamp>.png`), and inject the file path into the PTY input buffer. Cleanup temp files on quit.
+
+**Scope:** ~100-150 lines across 4-5 files (IPC handler for clipboard image read + save, paste interceptor in TerminalPanel, temp file cleanup).
+
+**Limitation:** Claude Code expects the user to reference the image path in their message text. Injecting the path alone doesn't auto-attach it — user still types around it. Not as seamless as native terminal Ctrl+V which directly attaches to the current input.
+
+**Decision:** Defer. Functional but not seamless. Revisit if Claude Code adds a programmatic image attachment mechanism.
+
 ### xterm.js Destroy + Reconstruct
 
 Tear down xterm instances for inactive agents to reclaim memory, reconstructing from serialized state on switch.

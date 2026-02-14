@@ -14,8 +14,6 @@ const api = {
       ipcRenderer.send(IPC.PTY_DESTROY, ptyId),
     list: () =>
       ipcRenderer.invoke(IPC.PTY_LIST) as Promise<string[]>,
-    reattach: (ptyId: string) =>
-      ipcRenderer.invoke(IPC.PTY_REATTACH, ptyId) as Promise<boolean>,
     onData: (ptyId: string, callback: (data: string) => void) => {
       const channel = `${IPC.PTY_DATA}:${ptyId}`
       const listener = (_event: Electron.IpcRendererEvent, data: string) => callback(data)
@@ -39,9 +37,33 @@ const api = {
       ipcRenderer.invoke(IPC.STATE_LOAD),
   },
 
+  git: {
+    isRepo: (cwd: string) =>
+      ipcRenderer.invoke(IPC.GIT_IS_REPO, cwd) as Promise<boolean>,
+    getRoot: (cwd: string) =>
+      ipcRenderer.invoke(IPC.GIT_GET_ROOT, cwd) as Promise<string | null>,
+    getBranch: (cwd: string) =>
+      ipcRenderer.invoke(IPC.GIT_GET_BRANCH, cwd) as Promise<string>,
+    getRemote: (cwd: string) =>
+      ipcRenderer.invoke(IPC.GIT_GET_REMOTE, cwd) as Promise<string | null>,
+  },
+
+  project: {
+    save: (id: string, data: unknown) =>
+      ipcRenderer.invoke(IPC.PROJECT_SAVE, id, data),
+    saveSync: (id: string, data: unknown) =>
+      ipcRenderer.sendSync(IPC.PROJECT_SAVE_SYNC, id, data) as boolean,
+    load: (id: string) =>
+      ipcRenderer.invoke(IPC.PROJECT_LOAD, id),
+    delete: (id: string) =>
+      ipcRenderer.invoke(IPC.PROJECT_DELETE, id),
+  },
+
   app: {
     selectDirectory: () =>
       ipcRenderer.invoke(IPC.APP_SELECT_DIRECTORY) as Promise<string | null>,
+    claudeSessionExists: (projectPath: string, sessionId: string) =>
+      ipcRenderer.invoke(IPC.APP_CLAUDE_SESSION_EXISTS, projectPath, sessionId) as Promise<boolean>,
     getHomeDir: () => homedir(),
   },
 

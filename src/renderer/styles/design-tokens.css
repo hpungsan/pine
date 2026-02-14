@@ -26,6 +26,8 @@
   /* Functional accents */
   --accent-green: #6b9b5a;
   --accent-green-dim: rgba(107, 155, 90, 0.12);
+  --accent-amber: #b8a56a;
+  --accent-amber-dim: rgba(184, 165, 106, 0.12);
   --accent-red: #c75c5c;
   --accent-red-dim: rgba(199, 92, 92, 0.12);
 
@@ -106,6 +108,8 @@
 
   --accent-green: #5a8a4a;
   --accent-green-dim: rgba(90, 138, 74, 0.12);
+  --accent-amber: #9a8850;
+  --accent-amber-dim: rgba(154, 136, 80, 0.12);
   --accent-red: #b84c4c;
   --accent-red-dim: rgba(184, 76, 76, 0.12);
 

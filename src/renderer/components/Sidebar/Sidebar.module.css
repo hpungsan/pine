@@ -7,22 +7,157 @@
 }
 
 .titleArea {
-  height: var(--titlebar-height);
-  -webkit-app-region: drag;
   flex-shrink: 0;
 }
 
-.groupList {
-  flex: 1;
-  overflow-y: auto;
-  padding: 0 var(--space-2);
+.titleDragRegion {
+  height: var(--titlebar-height);
+  -webkit-app-region: drag;
 }
 
+/* Project selector */
+.projectSelector {
+  position: relative;
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+.projectBar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+}
+
+.projectName {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+  letter-spacing: -0.2px;
+}
+
+.dropdownTrigger {
+  background: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-tertiary);
+  font-size: 10px;
+  cursor: pointer;
+  padding: var(--space-1) var(--space-2);
+  line-height: 1;
+  flex-shrink: 0;
+}
+.dropdownTrigger:hover { background: var(--surface-3); color: var(--text-secondary); }
+
+.dropdownBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+}
+
+.dropdown {
+  position: absolute;
+  top: 100%;
+  left: var(--space-2);
+  right: var(--space-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  z-index: 50;
+  overflow: hidden;
+  margin-top: var(--space-1);
+}
+
+.dropdownItem {
+  display: flex;
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  gap: var(--space-2);
+}
+.dropdownItem:hover { background: var(--surface-3); }
+.dropdownItem:hover .dropdownItemDelete { opacity: 1; }
+
+.dropdownItemActive {
+  background: var(--accent-primary-glow);
+}
+
+.dropdownItemName {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dropdownItemDelete {
+  opacity: 0;
+  background: none;
+  border: none;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  cursor: pointer;
+  padding: var(--space-1);
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+  line-height: 1;
+}
+.dropdownItemDelete:hover { color: var(--accent-red); background: var(--accent-red-dim); }
+
+.dropdownAction {
+  display: block;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  background: none;
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-family: var(--font-ui);
+  cursor: pointer;
+  text-align: left;
+}
+.dropdownAction:hover { background: var(--surface-3); color: var(--text-primary); }
+
+/* Empty state */
 .emptyState {
   color: var(--text-tertiary);
   font-size: var(--text-sm);
   padding: var(--space-6);
   text-align: center;
+}
+
+.emptyTitle {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--text-secondary);
+  margin-bottom: var(--space-2);
+}
+
+.openProjectBtn {
+  margin-top: var(--space-4);
+  padding: var(--space-2) var(--space-6);
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--accent-primary);
+  color: var(--text-inverse);
+  font-size: var(--text-sm);
+  font-family: var(--font-ui);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+.openProjectBtn:hover { filter: brightness(1.1); }
+
+.workspaceList {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 var(--space-2);
 }
 
 .emptyHint {
@@ -31,12 +166,12 @@
   padding: var(--space-2) var(--space-8);
 }
 
-/* Group header */
-.groupSection {
+/* Workspace header */
+.workspaceSection {
   margin-bottom: var(--space-1);
 }
 
-.groupHeader {
+.workspaceHeader {
   display: flex;
   align-items: center;
   padding: var(--space-2) var(--space-3);
@@ -44,8 +179,8 @@
   border-radius: var(--radius-sm);
   gap: var(--space-2);
 }
-.groupHeader:hover { background: var(--surface-3); }
-.groupHeader:hover .deleteBtn { opacity: 1; }
+.workspaceHeader:hover { background: var(--surface-3); }
+.workspaceHeader:hover .deleteBtn { opacity: 1; }
 
 .chevron {
   font-size: 8px;
@@ -57,7 +192,7 @@
 }
 .chevronOpen { transform: rotate(90deg); }
 
-.groupName {
+.workspaceName {
   flex: 1;
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
@@ -67,6 +202,31 @@
   white-space: nowrap;
   text-transform: uppercase;
   letter-spacing: 0.5px;
+}
+
+.branchIcon {
+  font-size: 12px;
+  color: var(--accent-green);
+  flex-shrink: 0;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.7;
+  transition: opacity var(--transition-fast);
+}
+.branchIcon:hover { opacity: 1; }
+.branchIconActive { opacity: 1; }
+
+.branchRow {
+  padding: 0 var(--space-3);
+  padding-left: calc(var(--space-3) + 12px + var(--space-2));
+  margin-bottom: var(--space-1);
+}
+
+.branchName {
+  font-size: var(--text-xs);
+  font-family: var(--font-mono);
+  color: var(--accent-green);
+  opacity: 0.8;
 }
 
 /* Agent list */
@@ -85,7 +245,7 @@
   position: relative;
 }
 .agentItem:hover { background: var(--surface-3); }
-.agentItem:hover .deleteBtn { opacity: 1; }
+.agentItem:hover .overflowBtn { opacity: 1; }
 
 .agentItem.active {
   background: var(--accent-primary-glow);
@@ -99,6 +259,7 @@
   flex-shrink: 0;
 }
 .statusDot.alive { background: var(--accent-green); }
+.statusDot.detached { background: var(--accent-amber); }
 .statusDot.dead { background: var(--text-tertiary); }
 
 .agentName {
@@ -138,6 +299,26 @@
   line-height: 1;
 }
 .deleteBtn:hover { color: var(--accent-red); background: var(--accent-red-dim); }
+
+/* Overflow menu button (agents) */
+.overflowBtn {
+  opacity: 0;
+  background: none;
+  border: none;
+  color: var(--text-tertiary);
+  font-size: 18px;
+  cursor: pointer;
+  padding: var(--space-1);
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+  line-height: 1;
+}
+.overflowBtn:hover,
+.overflowBtn[aria-expanded="true"] {
+  opacity: 1;
+  color: var(--text-secondary);
+  background: var(--surface-4);
+}
 
 /* Add buttons */
 .addBtn {
