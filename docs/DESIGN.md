@@ -141,7 +141,7 @@ BottomShell (ephemeral, not persisted)
 - **Removing an agent** (via sidebar overflow menu) kills its PTY and deletes the agent from state entirely.
 - Quitting Pine sends SIGKILL to all live PTYs (agents + bottom shells) via `destroyAll()`. SIGKILL is used instead of the graceful SIGHUP→timeout→SIGKILL because Electron exits before the timeout fires, which would leave orphaned processes blocking session IDs.
 - On launch, any PTYs still in the main process map (e.g., from HMR reload) are killed via `pty.list()`. Note: this does NOT recover truly orphaned OS processes from a prior crash — those are cleaned up by the OS when their parent (Electron) exited.
-- All agents are marked dead (and attached) on startup; user clicks to resume via `--resume` (or `--session-id` if no session file exists yet)
+- All agents are marked dead (and attached) on startup; `activeAgentId` is cleared (no agent highlighted). User clicks to resume via `--resume` (or `--session-id` if no session file exists yet)
 - If a detached agent's PTY exits (crash, timeout, `/exit`), the exit listener marks it dead and sets `attached: true` so it shows as a resumable gray dot in the sidebar.
 - Bottom shells register `onExit` listeners — if the process exits naturally (e.g., user types `exit`), the shell tab is auto-removed
 - `beforeunload` handler: flushes both global and project state synchronously, then destroys all bottom shell PTYs with exit listener cleanup
@@ -247,7 +247,7 @@ Menu channels (main → renderer):
 - **Atomic writes**: main process writes to `.tmp`, renames to final path
 - **Global persisted slice** contains: project list, active project ID, theme, font size, UI scale
 - **Project persisted slice** strips runtime fields (`ptyId`, `attached`) and writes all agents as `status: "dead"`
-- **Hydration**: on startup, kills any PTYs remaining in the main process map (HMR cleanup), loads global state, then loads active project if one exists, marks all agents dead
+- **Hydration**: on startup, kills any PTYs remaining in the main process map (HMR cleanup), loads global state, then loads active project if one exists, marks all agents dead, clears `activeAgentId`
 - **Theme**, **font size**, and **UI scale** are global; bottom shells are not persisted
 - **UI scale** is applied via a `--ui-scale` CSS custom property on `:root`. The `--text-*` design tokens use `calc(Npx * var(--ui-scale))`. The CSS var is set from a Zustand subscriber in `index.tsx` (same pattern as theme).
 

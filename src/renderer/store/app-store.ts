@@ -305,7 +305,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       projectPath: data.path,
       projectRemote: data.remote,
       workspaces,
-      activeAgentId: data.activeAgentId,
+      activeAgentId: null,
     })
 
     debouncedSave()
@@ -758,7 +758,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           projectPath: projectData.path,
           projectRemote: projectData.remote,
           workspaces,
-          activeAgentId: projectData.activeAgentId,
+          activeAgentId: null,
         })
         return
       }

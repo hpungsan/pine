@@ -21,8 +21,7 @@ export function App() {
 
   const allAgents = workspaces.flatMap((ws) => ws.agents)
   const agentsWithPty = allAgents.filter((a) => a.ptyId)
-  const attachedAgentsWithPty = agentsWithPty.filter((a) => a.attached)
-  const hasAgents = allAgents.length > 0
+  const hasActiveTerminal = agentsWithPty.some((a) => a.attached && a.id === activeAgentId)
 
   return (
     <Allotment>
@@ -45,28 +44,33 @@ export function App() {
 
                 {settingsOpen && <SettingsPanel />}
 
-                {!settingsOpen && !activeProjectId && (
+                {!settingsOpen && !hasActiveTerminal && (
                   <div className={styles.welcome}>
-                    <div className={styles.welcomeTitle}>pine</div>
-                    <div className={styles.welcomeHint}>
-                      Open a project to get started.
-                    </div>
-                  </div>
-                )}
-
-                {!settingsOpen && activeProjectId && !hasAgents && (
-                  <div className={styles.welcome}>
-                    <div className={styles.welcomeTitle}>pine</div>
-                    <div className={styles.welcomeHint}>
-                      Add an agent to start a Claude Code session.
-                    </div>
-                  </div>
-                )}
-
-                {!settingsOpen && hasAgents && attachedAgentsWithPty.length === 0 && !activeAgentId && (
-                  <div className={styles.welcome}>
-                    <div className={styles.welcomeHint}>
-                      Click an agent to resume and reattach its session.
+                    {!activeProjectId && (
+                      <>
+                        <div className={styles.welcomeTitle}>pine</div>
+                        <div className={styles.welcomeHint}>
+                          Open a project to get started.
+                        </div>
+                      </>
+                    )}
+                    {activeProjectId && allAgents.length === 0 && (
+                      <>
+                        <div className={styles.welcomeTitle}>pine</div>
+                        <div className={styles.welcomeHint}>
+                          Add an agent to start a Claude Code session.
+                        </div>
+                      </>
+                    )}
+                    {activeProjectId && allAgents.length > 0 && (
+                      <div className={styles.welcomeHint}>
+                        Click an agent to resume and reattach its session.
+                      </div>
+                    )}
+                    <div className={styles.shortcutHint}>
+                      <span className={styles.kbdSymbol}>⌘</span>
+                      <span className={styles.kbd}>J</span>
+                      {' '}toggle shell
                     </div>
                   </div>
                 )}
