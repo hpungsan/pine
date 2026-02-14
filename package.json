@@ -1,0 +1,33 @@
+{
+  "name": "pine",
+  "productName": "Pine",
+  "version": "0.1.0",
+  "description": "A workspace for agentic development",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "rebuild": "bunx electron-rebuild",
+    "dist": "electron-vite build && electron-builder --mac --arm64",
+    "postinstall": "bunx electron-rebuild"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-webgl": "^0.19.0",
+    "@xterm/xterm": "^6.0.0",
+    "allotment": "^1.20.5",
+    "electron-vite": "^5.0.0",
+    "node-pty": "^1.1.0",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "zustand": "^5.0.11"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.13",
+    "@types/react-dom": "^19.2.3",
+    "electron": "^40.2.1",
+    "electron-builder": "^26.7.0",
+    "typescript": "^5.9.3"
+  }
+}

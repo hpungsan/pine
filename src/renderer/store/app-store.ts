@@ -1,0 +1,274 @@
+import { create } from 'zustand'
+import type { AppState, Agent, Group, PersistedState } from './types'
+
+function findAgent(groups: Group[], agentId: string): { group: Group; agent: Agent } | null {
+  for (const group of groups) {
+    const agent = group.agents.find((a) => a.id === agentId)
+    if (agent) return { group, agent }
+  }
+  return null
+}
+
+function getPersistedSlice(): PersistedState {
+  const state = useAppStore.getState()
+  return {
+    groups: state.groups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      order: g.order,
+      collapsed: g.collapsed,
+      agents: g.agents.map((a) => ({
+        id: a.id,
+        name: a.name,
+        sessionId: a.sessionId,
+        cwd: a.cwd,
+        status: 'dead' as const,
+        order: a.order,
+        createdAt: a.createdAt,
+        lastActiveAt: a.lastActiveAt,
+      })),
+    })),
+    activeAgentId: state.activeAgentId,
+    theme: state.theme,
+  }
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+
+function debouncedSave() {
+  if (saveTimer) clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => {
+    window.api.state.save(getPersistedSlice())
+  }, 500)
+}
+
+// Flush on close
+window.addEventListener('beforeunload', () => {
+  if (saveTimer) {
+    clearTimeout(saveTimer)
+    saveTimer = null
+  }
+  window.api.state.saveSync(getPersistedSlice())
+})
+
+async function spawnClaude(sessionId: string, cwd: string, resume: boolean): Promise<string> {
+  const flag = resume ? '--resume' : '--session-id'
+  return window.api.pty.create(cwd, ['claude', flag, sessionId])
+}
+
+// Track onExit unsub functions so we can clean up listeners
+const exitUnsubs = new Map<string, () => void>()
+
+function registerExitListener(ptyId: string, agentId: string, get: () => AppState, set: (s: Partial<AppState>) => void) {
+  // Clean up any previous listener for this agent
+  const prev = exitUnsubs.get(agentId)
+  if (prev) prev()
+
+  const unsub = window.api.pty.onExit(ptyId, () => {
+    exitUnsubs.delete(agentId)
+    const s = get()
+    const groups = s.groups.map((g) => ({
+      ...g,
+      agents: g.agents.map((a) =>
+        a.id === agentId ? { ...a, status: 'dead' as const, ptyId: null, pid: null } : a
+      ),
+    }))
+    set({ groups })
+    debouncedSave()
+  })
+  exitUnsubs.set(agentId, unsub)
+}
+
+export const useAppStore = create<AppState>((set, get) => ({
+  groups: [],
+  activeAgentId: null,
+  theme: 'dark',
+  settingsOpen: false,
+  confirmDialog: null,
+
+  showConfirmDialog: (dialog) => set({ confirmDialog: dialog }),
+  dismissConfirmDialog: () => set({ confirmDialog: null }),
+
+  // ── Theme ──
+  setTheme: (theme) => {
+    set({ theme })
+    debouncedSave()
+  },
+
+  // ── Settings ──
+  toggleSettings: () => {
+    set((state) => ({ settingsOpen: !state.settingsOpen }))
+  },
+
+  // ── Group actions ──
+  addGroup: (name) => {
+    const state = get()
+    const group: Group = {
+      id: crypto.randomUUID(),
+      name,
+      order: state.groups.length,
+      collapsed: false,
+      agents: [],
+    }
+    set({ groups: [...state.groups, group] })
+    debouncedSave()
+  },
+
+  removeGroup: (groupId) => {
+    const state = get()
+    const group = state.groups.find((g) => g.id === groupId)
+    if (!group) return
+
+    // Kill all alive agents and clean up listeners
+    for (const agent of group.agents) {
+      const unsub = exitUnsubs.get(agent.id)
+      if (unsub) { unsub(); exitUnsubs.delete(agent.id) }
+      if (agent.ptyId) window.api.pty.destroy(agent.ptyId)
+    }
+
+    const groups = state.groups.filter((g) => g.id !== groupId)
+    const wasActive = group.agents.some((a) => a.id === state.activeAgentId)
+    const activeAgentId = wasActive ? null : state.activeAgentId
+    set({ groups, activeAgentId })
+    debouncedSave()
+  },
+
+  renameGroup: (groupId, name) => {
+    const state = get()
+    const groups = state.groups.map((g) =>
+      g.id === groupId ? { ...g, name } : g
+    )
+    set({ groups })
+    debouncedSave()
+  },
+
+  toggleGroupCollapsed: (groupId) => {
+    const state = get()
+    const groups = state.groups.map((g) =>
+      g.id === groupId ? { ...g, collapsed: !g.collapsed } : g
+    )
+    set({ groups })
+    debouncedSave()
+  },
+
+  // ── Agent actions ──
+  addAgent: async (groupId, name, cwd) => {
+    const state = get()
+    const sessionId = crypto.randomUUID()
+    const agentId = crypto.randomUUID()
+    const group = state.groups.find((g) => g.id === groupId)
+    if (!group) return
+
+    const ptyId = await spawnClaude(sessionId, cwd, false)
+
+    // Register exit listener immediately — before any other await or tick
+    registerExitListener(ptyId, agentId, get, set)
+
+    const agent: Agent = {
+      id: agentId,
+      name,
+      sessionId,
+      cwd,
+      status: 'alive',
+      order: group.agents.length,
+      pid: null,
+      ptyId,
+      createdAt: Date.now(),
+      lastActiveAt: Date.now(),
+    }
+
+    const groups = state.groups.map((g) =>
+      g.id === groupId ? { ...g, agents: [...g.agents, agent] } : g
+    )
+    set({ groups, activeAgentId: agentId })
+    debouncedSave()
+  },
+
+  removeAgent: (agentId) => {
+    const state = get()
+    const found = findAgent(state.groups, agentId)
+    if (!found) return
+
+    // Clean up exit listener
+    const unsub = exitUnsubs.get(agentId)
+    if (unsub) { unsub(); exitUnsubs.delete(agentId) }
+
+    if (found.agent.ptyId) window.api.pty.destroy(found.agent.ptyId)
+
+    const groups = state.groups.map((g) => ({
+      ...g,
+      agents: g.agents.filter((a) => a.id !== agentId),
+    }))
+
+    let activeAgentId = state.activeAgentId
+    if (activeAgentId === agentId) {
+      // Switch to next available agent
+      const allAgents = groups.flatMap((g) => g.agents)
+      activeAgentId = allAgents.length > 0 ? allAgents[allAgents.length - 1].id : null
+    }
+
+    set({ groups, activeAgentId })
+    debouncedSave()
+  },
+
+  renameAgent: (agentId, name) => {
+    const state = get()
+    const groups = state.groups.map((g) => ({
+      ...g,
+      agents: g.agents.map((a) =>
+        a.id === agentId ? { ...a, name } : a
+      ),
+    }))
+    set({ groups })
+    debouncedSave()
+  },
+
+  resumeAgent: async (agentId) => {
+    const state = get()
+    const found = findAgent(state.groups, agentId)
+    if (!found || found.agent.status === 'alive') return
+
+    const ptyId = await spawnClaude(found.agent.sessionId, found.agent.cwd, true)
+
+    // Register exit listener immediately — before any other await or tick
+    registerExitListener(ptyId, agentId, get, set)
+
+    const groups = state.groups.map((g) => ({
+      ...g,
+      agents: g.agents.map((a) =>
+        a.id === agentId ? { ...a, status: 'alive' as const, ptyId, lastActiveAt: Date.now() } : a
+      ),
+    }))
+    set({ groups, activeAgentId: agentId })
+    debouncedSave()
+  },
+
+  setActiveAgent: (agentId) => {
+    set({ activeAgentId: agentId, settingsOpen: false })
+    if (agentId) {
+      debouncedSave()
+    }
+  },
+
+  // ── Persistence ──
+  hydrateFromDisk: async () => {
+    const data = await window.api.state.load() as PersistedState | null
+    if (!data?.groups) return
+
+    const groups: Group[] = data.groups.map((g) => ({
+      ...g,
+      agents: g.agents.map((a) => ({
+        ...a,
+        status: 'dead' as const,
+        pid: null,
+        ptyId: null,
+      })),
+    }))
+
+    set({ groups, activeAgentId: data.activeAgentId, theme: data.theme ?? 'dark' })
+  },
+
+  persist: () => {
+    debouncedSave()
+  },
+}))

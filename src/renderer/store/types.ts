@@ -1,0 +1,73 @@
+export interface Agent {
+  id: string
+  name: string
+  sessionId: string
+  cwd: string
+  status: 'alive' | 'dead'
+  order: number
+  pid: number | null
+  ptyId: string | null
+  createdAt: number
+  lastActiveAt: number
+}
+
+export interface Group {
+  id: string
+  name: string
+  order: number
+  collapsed: boolean
+  agents: Agent[]
+}
+
+export interface Workspace {
+  groups: Group[]
+  activeAgentId: string | null
+}
+
+export interface PersistedState {
+  groups: Array<Omit<Group, 'agents'> & {
+    agents: Array<Omit<Agent, 'pid' | 'ptyId'> & { status: 'dead' }>
+  }>
+  activeAgentId: string | null
+  theme?: 'light' | 'dark'
+}
+
+export interface ConfirmDialogState {
+  title: string
+  message: string
+  confirmLabel: string
+  destructive: boolean
+  onConfirm: () => void
+}
+
+export interface AppState extends Workspace {
+  // Theme
+  theme: 'light' | 'dark'
+  setTheme: (theme: 'light' | 'dark') => void
+
+  // Settings
+  settingsOpen: boolean
+  toggleSettings: () => void
+
+  // Dialogs
+  confirmDialog: ConfirmDialogState | null
+  showConfirmDialog: (state: ConfirmDialogState) => void
+  dismissConfirmDialog: () => void
+
+  // Group actions
+  addGroup: (name: string) => void
+  removeGroup: (groupId: string) => void
+  renameGroup: (groupId: string, name: string) => void
+  toggleGroupCollapsed: (groupId: string) => void
+
+  // Agent actions
+  addAgent: (groupId: string, name: string, cwd: string) => Promise<void>
+  removeAgent: (agentId: string) => void
+  renameAgent: (agentId: string, name: string) => void
+  resumeAgent: (agentId: string) => Promise<void>
+  setActiveAgent: (agentId: string | null) => void
+
+  // Persistence
+  hydrateFromDisk: () => Promise<void>
+  persist: () => void
+}
