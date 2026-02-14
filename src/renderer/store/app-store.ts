@@ -123,7 +123,7 @@ function registerExitListener(ptyId: string, agentId: string, get: () => AppStat
     const workspaces = s.workspaces.map((ws) => ({
       ...ws,
       agents: ws.agents.map((a) =>
-        a.id === agentId ? { ...a, status: 'dead' as const, ptyId: null } : a
+        a.id === agentId ? { ...a, status: 'dead' as const, ptyId: null, attached: true } : a
       ),
     }))
     set({ workspaces })
@@ -285,6 +285,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...a,
         status: 'dead' as const,
         ptyId: null,
+        attached: true,
       })),
     }))
 
@@ -456,6 +457,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       cwd: cwd ?? null,
       status: 'alive',
       ptyId,
+      attached: true,
       createdAt: Date.now(),
       lastActiveAt: Date.now(),
     }
@@ -538,7 +540,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const workspaces = state.workspaces.map((ws) => ({
       ...ws,
       agents: ws.agents.map((a) =>
-        a.id === agentId ? { ...a, status: 'alive' as const, ptyId, lastActiveAt: Date.now() } : a
+        a.id === agentId ? { ...a, status: 'alive' as const, ptyId, attached: true, lastActiveAt: Date.now() } : a
       ),
     }))
     set({ workspaces, activeAgentId: agentId })
@@ -553,19 +555,52 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   closeTab: (agentId) => {
+    get().detachAgent(agentId)
+  },
+
+  detachAgent: (agentId) => {
+    const state = get()
+    const found = findAgent(state.workspaces, agentId)
+    if (!found || !found.agent.ptyId || !found.agent.attached) return
+
+    const workspaces = state.workspaces.map((ws) => ({
+      ...ws,
+      agents: ws.agents.map((a) =>
+        a.id === agentId ? { ...a, attached: false } : a
+      ),
+    }))
+
+    let activeAgentId = state.activeAgentId
+    if (activeAgentId === agentId) {
+      const next = workspaces
+        .flatMap((ws) => ws.agents)
+        .filter((a) => a.ptyId && a.attached && a.id !== agentId)
+      activeAgentId = next.length > 0 ? next[next.length - 1].id : null
+    }
+
+    set({ workspaces, activeAgentId })
+  },
+
+  reattachAgent: (agentId) => {
+    const state = get()
+    const found = findAgent(state.workspaces, agentId)
+    if (!found || found.agent.status !== 'alive' || found.agent.attached) return
+
+    const workspaces = state.workspaces.map((ws) => ({
+      ...ws,
+      agents: ws.agents.map((a) =>
+        a.id === agentId ? { ...a, attached: true } : a
+      ),
+    }))
+    set({ workspaces, activeAgentId: agentId, settingsOpen: false })
+  },
+
+  stopAgent: (agentId) => {
     const state = get()
     const found = findAgent(state.workspaces, agentId)
     if (!found || !found.agent.ptyId) return
-
-    // Switch active agent if closing the active tab
-    if (state.activeAgentId === agentId) {
-      const aliveAgents = state.workspaces
-        .flatMap((ws) => ws.agents)
-        .filter((a) => a.ptyId && a.id !== agentId)
-      set({ activeAgentId: aliveAgents.length > 0 ? aliveAgents[aliveAgents.length - 1].id : null })
-    }
-
-    // Kill PTY — exit listener marks agent as dead
+    // Detach first so tab disappears immediately
+    if (found.agent.attached) get().detachAgent(agentId)
     window.api.pty.destroy(found.agent.ptyId)
   },
 
@@ -678,6 +713,7 @@ export const useAppStore = create<AppState>((set, get) => ({
             ...a,
             status: 'dead' as const,
             ptyId: null,
+            attached: true,
           })),
         }))
 

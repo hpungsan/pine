@@ -23,6 +23,7 @@ export interface Agent {
   cwd: string | null
   status: 'alive' | 'dead'
   ptyId: string | null
+  attached: boolean
   createdAt: number
   lastActiveAt: number
 }
@@ -43,7 +44,7 @@ export interface ProjectPersistedState {
   remote: string | null
   activeAgentId: string | null
   workspaces: Array<Omit<Workspace, 'agents'> & {
-    agents: Array<Omit<Agent, 'ptyId'> & { status: 'dead' }>
+    agents: Array<Omit<Agent, 'ptyId' | 'attached'> & { status: 'dead' }>
   }>
 }
 
@@ -109,6 +110,9 @@ export interface AppState {
   resumeAgent: (agentId: string) => Promise<void>
   setActiveAgent: (agentId: string | null) => void
   closeTab: (agentId: string) => void
+  detachAgent: (agentId: string) => void
+  reattachAgent: (agentId: string) => void
+  stopAgent: (agentId: string) => void
 
   // Bottom panel
   bottomPanelOpen: boolean

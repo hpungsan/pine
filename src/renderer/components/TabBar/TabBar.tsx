@@ -10,7 +10,7 @@ export function TabBar() {
   const toggleSettings = useAppStore((s) => s.toggleSettings)
   const closeTab = useAppStore((s) => s.closeTab)
 
-  const aliveAgents = workspaces.flatMap((ws) => ws.agents).filter((a) => a.ptyId)
+  const attachedAgents = workspaces.flatMap((ws) => ws.agents).filter((a) => a.ptyId && a.attached)
 
   const handleClose = useCallback(
     (e: React.MouseEvent, agentId: string) => {
@@ -23,7 +23,7 @@ export function TabBar() {
   return (
     <div className={styles.tabBar}>
       <div className={styles.tabList}>
-        {aliveAgents.map((agent) => (
+        {attachedAgents.map((agent) => (
           <div
             key={agent.id}
             className={`${styles.tab} ${!settingsOpen && agent.id === activeAgentId ? styles.active : ''}`}

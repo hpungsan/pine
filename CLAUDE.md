@@ -36,6 +36,7 @@ src/
     components/
       Sidebar/
         Sidebar.tsx      — Project selector + Workspaces > Agents navigation
+        AgentMenu.tsx    — Agent overflow menu (⋮): stop, remove, copy session ID
         SettingsPanel.tsx — Theme toggle
         ConfirmDialog.tsx — Delete confirmation modal
         NewAgentDialog.tsx — Agent name input
@@ -103,6 +104,7 @@ Agent
   ├── cwd: string | null        — optional override, defaults to workspace.path
   ├── status: 'alive' | 'dead'
   ├── ptyId: string | null      — runtime only
+  ├── attached: boolean          — runtime only, defaults true (tab visible vs background)
   ├── createdAt, lastActiveAt: number
 ```
 
@@ -112,7 +114,7 @@ Agent
 - Pine is not an IDE. No editor, no file tree, no LSP.
 - Local-first. No accounts, no cloud, no telemetry.
 - Each agent is a separate PTY + xterm.js instance.
-- All terminals stay in the DOM (`visibility:hidden`), only active one is visible. Preserves dimensions and scrollback.
+- All terminals stay in the DOM (`visibility:hidden`), only active one is visible. Preserves dimensions and scrollback. Detached agents also stay mounted to keep receiving PTY output.
 - Bottom panel stays mounted when hidden (Allotment `visible` prop) to preserve shell scrollback.
 - Agents marked dead on startup. Click to resume. Orphan PTYs killed on hydration.
 - Bottom shells register `onExit` listeners for auto-cleanup on natural exit.

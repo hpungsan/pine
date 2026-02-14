@@ -21,6 +21,7 @@ export function App() {
 
   const allAgents = workspaces.flatMap((ws) => ws.agents)
   const agentsWithPty = allAgents.filter((a) => a.ptyId)
+  const attachedAgentsWithPty = agentsWithPty.filter((a) => a.attached)
   const hasAgents = allAgents.length > 0
 
   return (
@@ -38,7 +39,7 @@ export function App() {
                   <TerminalPanel
                     key={agent.ptyId!}
                     ptyId={agent.ptyId!}
-                    active={!settingsOpen && agent.id === activeAgentId}
+                    active={!settingsOpen && agent.attached && agent.id === activeAgentId}
                   />
                 ))}
 
@@ -62,10 +63,10 @@ export function App() {
                   </div>
                 )}
 
-                {!settingsOpen && hasAgents && agentsWithPty.length === 0 && (
+                {!settingsOpen && hasAgents && attachedAgentsWithPty.length === 0 && !activeAgentId && (
                   <div className={styles.welcome}>
                     <div className={styles.welcomeHint}>
-                      Click an agent to resume its session.
+                      Click an agent to resume or reattach its session.
                     </div>
                   </div>
                 )}

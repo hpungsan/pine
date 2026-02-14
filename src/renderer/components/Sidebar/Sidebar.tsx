@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react'
 import { useAppStore } from '../../store/app-store'
+import { AgentMenu } from './AgentMenu'
 import { NewAgentDialog } from './NewAgentDialog'
 import { NewWorkspaceDialog } from './NewWorkspaceDialog'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -21,6 +22,8 @@ export function Sidebar() {
   const removeAgent = useAppStore((s) => s.removeAgent)
   const renameAgent = useAppStore((s) => s.renameAgent)
   const resumeAgent = useAppStore((s) => s.resumeAgent)
+  const reattachAgent = useAppStore((s) => s.reattachAgent)
+  const stopAgent = useAppStore((s) => s.stopAgent)
   const setActiveAgent = useAppStore((s) => s.setActiveAgent)
   const confirmDialog = useAppStore((s) => s.confirmDialog)
   const showConfirmDialog = useAppStore((s) => s.showConfirmDialog)
@@ -41,23 +44,21 @@ export function Sidebar() {
     if (dir) await openProject(dir)
   }, [openProject])
 
-  const handleAgentClick = useCallback((agentId: string, status: 'alive' | 'dead') => {
-    if (status === 'dead') {
-      resumeAgent(agentId)
+  const handleAgentClick = useCallback((agent: { id: string; status: 'alive' | 'dead'; attached: boolean }) => {
+    if (agent.status === 'dead') {
+      resumeAgent(agent.id)
+    } else if (agent.status === 'alive' && !agent.attached) {
+      reattachAgent(agent.id)
+    } else {
+      setActiveAgent(agent.id)
     }
-    setActiveAgent(agentId)
-  }, [resumeAgent, setActiveAgent])
+  }, [resumeAgent, reattachAgent, setActiveAgent])
 
-  const handleDeleteAgent = useCallback((e: React.MouseEvent, agentId: string, agentName: string) => {
-    e.stopPropagation()
-    if (e.shiftKey) {
-      removeAgent(agentId)
-      return
-    }
+  const handleRemoveAgent = useCallback((agentId: string, agentName: string) => {
     showConfirmDialog({
-      title: 'Delete Agent',
-      message: `Delete agent "${agentName}"? This will kill the process if running.`,
-      confirmLabel: 'Delete',
+      title: 'Remove Agent',
+      message: `Remove agent "${agentName}"? This will kill the process if running.`,
+      confirmLabel: 'Remove',
       destructive: true,
       onConfirm: () => { removeAgent(agentId); dismissConfirmDialog() },
     })
@@ -224,47 +225,54 @@ export function Sidebar() {
                   <div className={styles.emptyHint}>No agents yet</div>
                 )}
 
-                {workspace.agents.map((agent) => (
-                  <div
-                    key={agent.id}
-                    className={`${styles.agentItem} ${agent.id === activeAgentId ? styles.active : ''}`}
-                    onClick={() => handleAgentClick(agent.id, agent.status)}
-                  >
-                    <span className={`${styles.statusDot} ${agent.status === 'alive' ? styles.alive : styles.dead}`} />
-                    {editingId === agent.id ? (
-                      <input
-                        className={styles.editInput}
-                        defaultValue={agent.name}
-                        autoFocus
-                        ref={(el) => { if (el) el.select() }}
-                        onClick={(e) => e.stopPropagation()}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') e.currentTarget.blur()
-                          if (e.key === 'Escape') setEditingId(null)
-                        }}
-                        onBlur={(e) => {
-                          const val = e.currentTarget.value.trim()
-                          if (val && val !== agent.name) renameAgent(agent.id, val)
-                          setEditingId(null)
-                        }}
-                      />
-                    ) : (
-                      <span
-                        className={styles.agentName}
-                        onDoubleClick={(e) => { e.stopPropagation(); setEditingId(agent.id) }}
-                      >
-                        {agent.name}
-                      </span>
-                    )}
-                    <button
-                      className={styles.deleteBtn}
-                      onClick={(e) => handleDeleteAgent(e, agent.id, agent.name)}
-                      title="Delete agent"
+                {workspace.agents.map((agent) => {
+                  const dotClass = agent.status === 'alive' && agent.attached
+                    ? styles.alive
+                    : agent.status === 'alive' && !agent.attached
+                    ? styles.detached
+                    : styles.dead
+                  return (
+                    <div
+                      key={agent.id}
+                      className={`${styles.agentItem} ${agent.id === activeAgentId ? styles.active : ''}`}
+                      onClick={() => handleAgentClick(agent)}
                     >
-                      &#10005;
-                    </button>
-                  </div>
-                ))}
+                      <span className={`${styles.statusDot} ${dotClass}`} />
+                      {editingId === agent.id ? (
+                        <input
+                          className={styles.editInput}
+                          defaultValue={agent.name}
+                          autoFocus
+                          ref={(el) => { if (el) el.select() }}
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur()
+                            if (e.key === 'Escape') setEditingId(null)
+                          }}
+                          onBlur={(e) => {
+                            const val = e.currentTarget.value.trim()
+                            if (val && val !== agent.name) renameAgent(agent.id, val)
+                            setEditingId(null)
+                          }}
+                        />
+                      ) : (
+                        <span
+                          className={styles.agentName}
+                          onDoubleClick={(e) => { e.stopPropagation(); setEditingId(agent.id) }}
+                        >
+                          {agent.name}
+                        </span>
+                      )}
+                      <AgentMenu
+                        agent={agent}
+                        triggerClassName={styles.overflowBtn}
+                        onStop={() => stopAgent(agent.id)}
+                        onRemove={() => handleRemoveAgent(agent.id, agent.name)}
+                        onCopySessionId={() => navigator.clipboard.writeText(agent.sessionId)}
+                      />
+                    </div>
+                  )
+                })}
 
                 <button
                   className={styles.addBtn}

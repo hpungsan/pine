@@ -245,7 +245,7 @@
   position: relative;
 }
 .agentItem:hover { background: var(--surface-3); }
-.agentItem:hover .deleteBtn { opacity: 1; }
+.agentItem:hover .overflowBtn { opacity: 1; }
 
 .agentItem.active {
   background: var(--accent-primary-glow);
@@ -259,6 +259,7 @@
   flex-shrink: 0;
 }
 .statusDot.alive { background: var(--accent-green); }
+.statusDot.detached { background: var(--accent-amber); }
 .statusDot.dead { background: var(--text-tertiary); }
 
 .agentName {
@@ -298,6 +299,26 @@
   line-height: 1;
 }
 .deleteBtn:hover { color: var(--accent-red); background: var(--accent-red-dim); }
+
+/* Overflow menu button (agents) */
+.overflowBtn {
+  opacity: 0;
+  background: none;
+  border: none;
+  color: var(--text-tertiary);
+  font-size: 18px;
+  cursor: pointer;
+  padding: var(--space-1);
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+  line-height: 1;
+}
+.overflowBtn:hover,
+.overflowBtn[aria-expanded="true"] {
+  opacity: 1;
+  color: var(--text-secondary);
+  background: var(--surface-4);
+}
 
 /* Add buttons */
 .addBtn {

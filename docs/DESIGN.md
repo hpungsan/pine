@@ -37,7 +37,11 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - CWD defaults to workspace path, with optional per-agent override
 - "New Agent" generates a UUID, spawns `claude --session-id <uuid>` — Pine owns the ID before the process starts
 - Status: **alive** (process running) or **dead** (process exited)
-- Active agents appear in a **tab bar** above the main terminal area, with close buttons
+- Attached state: **attached** (visible in tab bar) or **detached** (running in background, no tab). `attached` is runtime-only, not persisted — all agents start as attached on load.
+- **Attached** agents appear in the tab bar. Closing a tab **detaches** the agent (hides tab, PTY keeps running) rather than killing it.
+- **Detached** agents show an amber dot in the sidebar. Clicking reattaches them to the tab bar.
+- **Agent overflow menu** (⋮) in the sidebar provides: Stop Agent (kills PTY), Remove (deletes from Pine), Copy Session ID.
+- "Stop" kills the PTY via `pty.destroy()`. "Remove" kills the PTY and deletes the agent from state entirely (with confirmation dialog).
 
 ### Bottom Panel (Utility Shells)
 
@@ -83,7 +87,7 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - **Tab bar:** Active agent tabs with close buttons, settings tab. Drag region for window movement.
 - **Main area:** Terminal for the selected agent (vertical Allotment split with bottom panel).
 - **Bottom panel:** Utility shell terminals, hidden by default.
-- **Visual indicators:** Process alive/dead per agent (green dot in sidebar and tab bar). Git branch badge on workspaces.
+- **Visual indicators:** Agent status dot in sidebar — green (alive + attached), amber (alive + detached), gray (dead). Git branch badge on workspaces. Overflow menu (⋮) per agent.
 
 ### Data Model
 
@@ -118,6 +122,7 @@ Agent
   ├── cwd: string | null (optional override, defaults to workspace.path)
   ├── status: "alive" | "dead"
   ├── ptyId: string | null (runtime only, not persisted)
+  ├── attached: boolean (runtime only, not persisted — defaults to true)
   ├── createdAt: number (epoch ms)
   └── lastActiveAt: number (epoch ms)
 
@@ -129,10 +134,13 @@ BottomShell (ephemeral, not persisted)
 
 ### Process Lifecycle
 
-- Closing an agent tab kills its PTY process (SIGHUP → SIGKILL after 3s timeout)
+- **Closing an agent tab detaches it** — hides from tab bar, PTY keeps running in background. The xterm instance stays mounted (`visibility: hidden`) and continues receiving PTY output.
+- **Stopping an agent** (via sidebar overflow menu) kills its PTY process (SIGHUP → SIGKILL after 3s timeout). Detaches first so the tab disappears immediately.
+- **Removing an agent** (via sidebar overflow menu) kills its PTY and deletes the agent from state entirely.
 - Quitting Pine sends SIGKILL to all live PTYs (agents + bottom shells) via `destroyAll()`. SIGKILL is used instead of the graceful SIGHUP→timeout→SIGKILL because Electron exits before the timeout fires, which would leave orphaned processes blocking session IDs.
 - On launch, any PTYs still in the main process map (e.g., from HMR reload) are killed via `pty.list()`. Note: this does NOT recover truly orphaned OS processes from a prior crash — those are cleaned up by the OS when their parent (Electron) exited.
-- All agents are marked dead on startup; user clicks to resume via `--resume` (or `--session-id` if no session file exists yet)
+- All agents are marked dead (and attached) on startup; user clicks to resume via `--resume` (or `--session-id` if no session file exists yet)
+- If a detached agent's PTY exits (crash, timeout, `/exit`), the exit listener marks it dead and sets `attached: true` so it shows as a resumable gray dot in the sidebar.
 - Bottom shells register `onExit` listeners — if the process exits naturally (e.g., user types `exit`), the shell tab is auto-removed
 - `beforeunload` handler: flushes both global and project state synchronously, then destroys all bottom shell PTYs with exit listener cleanup
 - Switching projects: saves current project, kills all alive agent PTYs, loads new project (all agents dead)
@@ -180,8 +188,8 @@ Main Process (Node.js)          Preload (contextBridge)       Renderer (React)
 ├── ipc.ts (handler registry)      namespaces: pty, state,   ├── hooks/useShortcuts.ts
 └── index.ts (app lifecycle,       git, project, app, menu    └── components/
      menu bar)                                                    TabBar, Sidebar,
-                                                                  Terminal, BottomPanel,
-                                                                  SettingsPanel...
+                                                                  AgentMenu, Terminal,
+                                                                  BottomPanel, SettingsPanel...
 ```
 
 **IPC pattern:** Renderer calls `window.api.*` → preload uses `ipcRenderer.invoke()` / `.send()` → main process handlers in `ipc.ts` delegate to `PtyManager` or `GitService`. High-frequency channels (PTY write/resize/destroy) use fire-and-forget `send()`; request-response channels (create, list, reattach, git ops) use `invoke()`.
@@ -236,7 +244,7 @@ Menu channels (main → renderer):
 - **Sync flush** on `beforeunload` via `ipcRenderer.sendSync` → `writeFileSync` for both files
 - **Atomic writes**: main process writes to `.tmp`, renames to final path
 - **Global persisted slice** contains: project list, active project ID, theme, font size
-- **Project persisted slice** strips runtime fields (`ptyId`) and writes all agents as `status: "dead"`
+- **Project persisted slice** strips runtime fields (`ptyId`, `attached`) and writes all agents as `status: "dead"`
 - **Hydration**: on startup, kills any PTYs remaining in the main process map (HMR cleanup), loads global state, then loads active project if one exists, marks all agents dead
 - **Theme** and **font size** are global; bottom shells are not persisted
 
