@@ -26,16 +26,21 @@ export class PtyManager {
       args = []
     }
 
+    // Strip CLAUDECODE so agents spawned from within a claude session don't
+    // hit "nested sessions" detection. Spread process.env, then delete.
+    const env: Record<string, string> = {
+      ...process.env,
+      TERM: 'xterm-256color',
+      COLORTERM: 'truecolor',
+    } as Record<string, string>
+    delete env.CLAUDECODE
+
     const proc = pty.spawn(file, args, {
       name: 'xterm-256color',
       cols: 80,
       rows: 24,
       cwd: workingDir,
-      env: {
-        ...process.env,
-        TERM: 'xterm-256color',
-        COLORTERM: 'truecolor',
-      } as Record<string, string>,
+      env,
     })
 
     const instance: PtyInstance = {
@@ -105,8 +110,12 @@ export class PtyManager {
   }
 
   destroyAll(): void {
-    for (const [id] of this.ptys) {
-      this.destroy(id)
+    // App is quitting — SIGKILL immediately. The graceful SIGHUP→3s→SIGKILL
+    // timeout in destroy() won't fire because Electron exits first, leaving
+    // orphaned processes that block session IDs on next launch.
+    for (const [, instance] of this.ptys) {
+      try { instance.process.kill('SIGKILL') } catch {}
     }
+    this.ptys.clear()
   }
 }

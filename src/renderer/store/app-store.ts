@@ -99,9 +99,10 @@ function nextShellName(shells: BottomShell[]): string {
   return `Shell ${max + 1}`
 }
 
-// Always --session-id: loads existing session if persisted, creates new if not.
-async function spawnClaude(sessionId: string, cwd: string): Promise<string> {
-  return window.api.pty.create(cwd, ['claude', '--session-id', sessionId])
+// --session-id for new sessions, --resume for existing ones.
+async function spawnClaude(sessionId: string, cwd: string, resume: boolean): Promise<string> {
+  const flag = resume ? '--resume' : '--session-id'
+  return window.api.pty.create(cwd, ['claude', flag, sessionId])
 }
 
 // Track onExit unsub functions so we can clean up listeners
@@ -433,7 +434,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     let ptyId: string
     try {
-      ptyId = await spawnClaude(sessionId, agentCwd)
+      ptyId = await spawnClaude(sessionId, agentCwd, false)
     } catch (err) {
       get().showConfirmDialog({
         title: 'Failed to start agent',
@@ -514,9 +515,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     spawningAgents.add(agentId)
 
     const agentCwd = found.agent.cwd ?? found.workspace.path
+    const hasSession = await window.api.app.claudeSessionExists(found.workspace.path, found.agent.sessionId)
     let ptyId: string
     try {
-      ptyId = await spawnClaude(found.agent.sessionId, agentCwd)
+      ptyId = await spawnClaude(found.agent.sessionId, agentCwd, hasSession)
     } catch (err) {
       spawningAgents.delete(agentId)
       get().showConfirmDialog({

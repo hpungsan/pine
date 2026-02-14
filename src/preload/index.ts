@@ -64,6 +64,8 @@ const api = {
   app: {
     selectDirectory: () =>
       ipcRenderer.invoke(IPC.APP_SELECT_DIRECTORY) as Promise<string | null>,
+    claudeSessionExists: (projectPath: string, sessionId: string) =>
+      ipcRenderer.invoke(IPC.APP_CLAUDE_SESSION_EXISTS, projectPath, sessionId) as Promise<boolean>,
     getHomeDir: () => homedir(),
   },
 

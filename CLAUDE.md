@@ -71,7 +71,7 @@ bun run build                    # Production build check
 
 - **Project** — A repo or directory opened in Pine. Top-level container. Has git awareness (branch, remote URL) when inside a git repo. Non-git directories work in degraded mode.
 - **Workspace** — A collapsible folder of agents within a project. Has a type (`base` or `worktree` — worktree stubbed for Phase B). Tracks current git branch.
-- **Agent** — A named terminal session running Claude Code. Has a session ID for `--session-id`. CWD defaults to workspace path, optional override.
+- **Agent** — A named terminal session running Claude Code. Has a session ID (`--session-id` for new, `--resume` for existing). CWD defaults to workspace path, optional override.
 - **Bottom Shell** — An ephemeral utility shell (not Claude Code). Not persisted. Opens in project directory.
 
 ## Data Model
@@ -108,7 +108,7 @@ Agent
 
 ## Design Decisions
 
-- Pine is Claude Code first. Session ID capture and `--session-id` are core.
+- Pine is Claude Code first. Session ID capture (`--session-id` for new, `--resume` for existing) is core.
 - Pine is not an IDE. No editor, no file tree, no LSP.
 - Local-first. No accounts, no cloud, no telemetry.
 - Each agent is a separate PTY + xterm.js instance.

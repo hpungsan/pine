@@ -58,7 +58,7 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 ### Session Persistence
 
 - App remembers all projects, workspaces, agents, session IDs, theme, and font size across restarts
-- Reopening an agent resumes the Claude Code session via `--session-id`
+- Reopening an agent resumes the Claude Code session via `--resume`
 - Global state stored at `~/.pine/state.json`
 - Per-project state stored at `~/.pine/projects/<id>.json`
 - Bottom shells are NOT persisted (ephemeral)
@@ -130,9 +130,9 @@ BottomShell (ephemeral, not persisted)
 ### Process Lifecycle
 
 - Closing an agent tab kills its PTY process (SIGHUP → SIGKILL after 3s timeout)
-- Quitting Pine sends SIGHUP to all live PTYs (agents + bottom shells) before exit
+- Quitting Pine sends SIGKILL to all live PTYs (agents + bottom shells) via `destroyAll()`. SIGKILL is used instead of the graceful SIGHUP→timeout→SIGKILL because Electron exits before the timeout fires, which would leave orphaned processes blocking session IDs.
 - On launch, any PTYs still in the main process map (e.g., from HMR reload) are killed via `pty.list()`. Note: this does NOT recover truly orphaned OS processes from a prior crash — those are cleaned up by the OS when their parent (Electron) exited.
-- All agents are marked dead on startup; user clicks to resume via `--session-id`
+- All agents are marked dead on startup; user clicks to resume via `--resume` (or `--session-id` if no session file exists yet)
 - Bottom shells register `onExit` listeners — if the process exits naturally (e.g., user types `exit`), the shell tab is auto-removed
 - `beforeunload` handler: flushes both global and project state synchronously, then destroys all bottom shell PTYs with exit listener cleanup
 - Switching projects: saves current project, kills all alive agent PTYs, loads new project (all agents dead)
@@ -219,7 +219,8 @@ Project channels:
   project:delete      invoke    Delete project file from disk
 
 App channels:
-  app:select-directory  invoke  Open native directory picker
+  app:select-directory        invoke  Open native directory picker
+  app:claude-session-exists   invoke  Check if Claude session file exists on disk
 
 Menu channels (main → renderer):
   menu:toggle-terminal  event   Toggle bottom panel
@@ -253,17 +254,20 @@ Each method: try/catch → return null/'' on failure. No error dialogs from main
 
 - `PtyManager` maintains `Map<id, PtyInstance>` in main process
 - `create(cwd, webContents, command?)` spawns via node-pty, streams data over `pty:data:{id}` channel
+- PTY env inherits `process.env` but strips `CLAUDECODE` to prevent false "nested sessions" detection when Pine is launched from within a Claude Code session
 - When `command` is omitted, spawns `$SHELL` (used by bottom shells)
 - `destroy()` sends SIGHUP, then SIGKILL after 3s timeout
 - `reattach(ptyId, webContents)` updates renderer reference + SIGWINCH to trigger TUI redraw
 - Process exit sends `pty:exit:{id}` event → renderer updates agent status to dead (or removes bottom shell)
-- `destroyAll()` called on `before-quit` for clean shutdown
+- `destroyAll()` called on `before-quit` — sends SIGKILL to all PTYs immediately (no grace period, since Electron is exiting)
 
 ### Session Management
 
 - **New agent**: Pine generates UUID → spawns `claude --session-id <uuid>` → stores UUID in state
-- **Resume agent**: spawns `claude --session-id <sessionId>` when user clicks a dead agent
-- Both paths use `--session-id` (not `--resume`). `--session-id` loads an existing session if one exists on disk, or creates a fresh one if not. This avoids an edge case where a user creates an agent, never sends a message (no session file written), and tries to reopen — `--resume` would fail, `--session-id` gracefully starts fresh.
+- **Resume agent**: checks if session file exists on disk (`~/.claude/projects/<encoded-path>/<sessionId>.jsonl`). If yes, spawns `claude --resume <sessionId>`. If no (agent was created but user never sent a message), spawns `claude --session-id <sessionId>` to start fresh.
+  - **NOTE:** The encoded path (e.g., `-Users-foo-myproject`) is derived by mirroring Claude Code's internal project path encoding. This is a brittle coupling — if Claude Code changes its encoding scheme, the existence check silently returns false and falls back to `--session-id`, which then errors with "session ID already in use." See: https://github.com/anthropics/claude-code/issues/5524
+  - The lookup uses `workspace.path` (= git root), not `agent.cwd`, because Claude Code resolves its project path to the git root regardless of launch CWD.
+- `--session-id` is for new sessions only (errors if session already exists). `--resume` loads an existing session.
 - No stdout parsing — Pine owns the session ID before the process starts
 
 ### Menu Bar

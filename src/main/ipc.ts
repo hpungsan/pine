@@ -1,7 +1,7 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { homedir } from 'os'
-import { mkdir, writeFile, readFile, rename, unlink } from 'fs/promises'
+import { mkdir, writeFile, readFile, rename, unlink, access } from 'fs/promises'
 import { mkdirSync, writeFileSync } from 'fs'
 import { IPC } from '../shared/ipc-channels'
 import { PtyManager } from './pty-manager'
@@ -138,5 +138,18 @@ export function registerIpcHandlers(): void {
     })
     if (result.canceled || result.filePaths.length === 0) return null
     return result.filePaths[0]
+  })
+
+  // Check if a Claude Code session file exists on disk.
+  // Session files live at ~/.claude/projects/-<path-with-dashes>/<sessionId>.jsonl
+  ipcMain.handle(IPC.APP_CLAUDE_SESSION_EXISTS, async (_e, projectPath: string, sessionId: string) => {
+    const encoded = '-' + projectPath.split('/').filter(Boolean).join('-')
+    const file = join(homedir(), '.claude', 'projects', encoded, `${sessionId}.jsonl`)
+    try {
+      await access(file)
+      return true
+    } catch {
+      return false
+    }
   })
 }
