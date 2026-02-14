@@ -74,3 +74,45 @@
 .toggle.on .thumb {
   transform: translateX(14px);
 }
+
+/* ── Stepper ── */
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.stepperButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font-size: var(--text-md);
+  font-family: var(--font-mono);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.stepperButton:hover:not(:disabled) {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+}
+
+.stepperButton:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.stepperValue {
+  min-width: 28px;
+  text-align: center;
+  font-size: var(--text-md);
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+}

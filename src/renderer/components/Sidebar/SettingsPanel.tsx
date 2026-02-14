@@ -4,6 +4,8 @@ import styles from './SettingsPanel.module.css'
 export function SettingsPanel() {
   const theme = useAppStore((s) => s.theme)
   const setTheme = useAppStore((s) => s.setTheme)
+  const fontSize = useAppStore((s) => s.fontSize)
+  const setFontSize = useAppStore((s) => s.setFontSize)
 
   return (
     <div className={styles.settings}>
@@ -21,6 +23,26 @@ export function SettingsPanel() {
             >
               <span className={styles.thumb} />
             </button>
+          </div>
+          <div className={styles.row}>
+            <span className={styles.label}>Font size</span>
+            <div className={styles.stepper}>
+              <button
+                className={styles.stepperButton}
+                onClick={() => setFontSize(fontSize - 1)}
+                disabled={fontSize <= 8}
+              >
+                -
+              </button>
+              <span className={styles.stepperValue}>{fontSize}</span>
+              <button
+                className={styles.stepperButton}
+                onClick={() => setFontSize(fontSize + 1)}
+                disabled={fontSize >= 32}
+              >
+                +
+              </button>
+            </div>
           </div>
         </div>
       </div>

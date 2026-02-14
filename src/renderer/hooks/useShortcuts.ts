@@ -3,12 +3,13 @@ import { useAppStore } from '../store/app-store'
 
 export function useShortcuts() {
   useEffect(() => {
-    const unsubToggle = window.api.menu.onToggleTerminal(() => {
-      useAppStore.getState().toggleBottomPanel()
-    })
-    const unsubNew = window.api.menu.onNewTerminal(() => {
-      useAppStore.getState().addBottomShell()
-    })
-    return () => { unsubToggle(); unsubNew() }
+    const unsubs = [
+      window.api.menu.onToggleTerminal(() => useAppStore.getState().toggleBottomPanel()),
+      window.api.menu.onNewTerminal(() => useAppStore.getState().addBottomShell()),
+      window.api.menu.onZoomIn(() => useAppStore.getState().zoomIn()),
+      window.api.menu.onZoomOut(() => useAppStore.getState().zoomOut()),
+      window.api.menu.onZoomReset(() => useAppStore.getState().zoomReset()),
+    ]
+    return () => unsubs.forEach((u) => u())
   }, [])
 }

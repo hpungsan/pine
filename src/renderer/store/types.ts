@@ -30,6 +30,7 @@ export interface PersistedState {
   }>
   activeAgentId: string | null
   theme?: 'light' | 'dark'
+  fontSize?: number
 }
 
 export interface BottomShell {
@@ -50,6 +51,13 @@ export interface AppState extends Workspace {
   // Theme
   theme: 'light' | 'dark'
   setTheme: (theme: 'light' | 'dark') => void
+
+  // Font
+  fontSize: number
+  setFontSize: (size: number) => void
+  zoomIn: () => void
+  zoomOut: () => void
+  zoomReset: () => void
 
   // Settings
   settingsOpen: boolean

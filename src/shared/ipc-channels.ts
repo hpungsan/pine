@@ -20,4 +20,7 @@ export const IPC = {
   // Menu actions
   MENU_TOGGLE_TERMINAL: 'menu:toggle-terminal',
   MENU_NEW_TERMINAL: 'menu:new-terminal',
+  MENU_ZOOM_IN: 'menu:zoom-in',
+  MENU_ZOOM_OUT: 'menu:zoom-out',
+  MENU_ZOOM_RESET: 'menu:zoom-reset',
 } as const

@@ -56,6 +56,21 @@ const api = {
       ipcRenderer.on(IPC.MENU_NEW_TERMINAL, listener)
       return () => { ipcRenderer.removeListener(IPC.MENU_NEW_TERMINAL, listener) }
     },
+    onZoomIn: (callback: () => void) => {
+      const listener = () => callback()
+      ipcRenderer.on(IPC.MENU_ZOOM_IN, listener)
+      return () => { ipcRenderer.removeListener(IPC.MENU_ZOOM_IN, listener) }
+    },
+    onZoomOut: (callback: () => void) => {
+      const listener = () => callback()
+      ipcRenderer.on(IPC.MENU_ZOOM_OUT, listener)
+      return () => { ipcRenderer.removeListener(IPC.MENU_ZOOM_OUT, listener) }
+    },
+    onZoomReset: (callback: () => void) => {
+      const listener = () => callback()
+      ipcRenderer.on(IPC.MENU_ZOOM_RESET, listener)
+      return () => { ipcRenderer.removeListener(IPC.MENU_ZOOM_RESET, listener) }
+    },
   },
 }
 

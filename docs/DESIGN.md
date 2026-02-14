@@ -41,11 +41,12 @@ Pine is the workspace layer for this. A desktop app where you spawn, organize, a
 ### Settings
 
 - **Theme:** Light/dark mode toggle, persisted across restarts
+- **Font size:** Terminal font size (8–32px, default 13). Adjustable via Settings stepper, `Cmd+=`/`Cmd+-`/`Cmd+0`, or View menu. Persisted across restarts. Applied to all terminals live.
 - Settings accessible from sidebar gear icon, appears as a tab
 
 ### Session Persistence
 
-- App remembers all agents, groups, session IDs, and theme across restarts
+- App remembers all agents, groups, session IDs, theme, and font size across restarts
 - Reopening an agent resumes the Claude Code session via `--resume`
 - State stored as JSON at `~/.pine/state.json`
 - Bottom shells are NOT persisted (ephemeral)
@@ -102,7 +103,8 @@ BottomShell (ephemeral, not persisted)
 PersistedState (written to ~/.pine/state.json)
   ├── groups: Group[] (agents written with status: "dead", no pid/ptyId)
   ├── activeAgentId: string | null
-  └── theme: "light" | "dark"
+  ├── theme: "light" | "dark"
+  └── fontSize: number (default 13)
 ```
 
 ### Process Lifecycle
@@ -189,6 +191,9 @@ App channels:
 Menu channels (main → renderer):
   menu:toggle-terminal  event   Toggle bottom panel
   menu:new-terminal     event   Create new bottom shell
+  menu:zoom-in          event   Increase terminal font size
+  menu:zoom-out         event   Decrease terminal font size
+  menu:zoom-reset       event   Reset terminal font size to default
 ```
 
 ### State Persistence
@@ -198,7 +203,7 @@ Menu channels (main → renderer):
 - **Atomic writes**: main process writes to `state.json.tmp`, renames to `state.json`
 - **Persisted slice** strips runtime fields (`ptyId`, `pid`) and writes all agents as `status: "dead"`
 - **Hydration**: on startup, kills all orphan PTYs, loads state from disk, marks all agents dead
-- **Theme** is persisted; bottom shells are not
+- **Theme** and **font size** are persisted; bottom shells are not
 
 ### PTY Lifecycle
 
@@ -219,9 +224,13 @@ Menu channels (main → renderer):
 ### Menu Bar
 
 ```
-Pine | Edit | View (dev only) | Terminal | Window
-                                ├── Toggle Terminal  ⌘J
-                                └── New Terminal
+Pine | Edit | View | Terminal | Window
+               ├── Zoom In       ⌘=
+               ├── Zoom Out      ⌘-
+               ├── Reset Zoom    ⌘0
+               └── (dev tools in dev mode)
+                      ├── Toggle Terminal  ⌘J
+                      └── New Terminal
 ```
 
 ---

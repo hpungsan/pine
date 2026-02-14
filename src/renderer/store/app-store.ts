@@ -30,6 +30,7 @@ function getPersistedSlice(): PersistedState {
     })),
     activeAgentId: state.activeAgentId,
     theme: state.theme,
+    fontSize: state.fontSize,
   }
 }
 
@@ -99,6 +100,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   groups: [],
   activeAgentId: null,
   theme: 'dark',
+  fontSize: 13,
   settingsOpen: false,
   confirmDialog: null,
   bottomPanelOpen: false,
@@ -112,6 +114,24 @@ export const useAppStore = create<AppState>((set, get) => ({
   setTheme: (theme) => {
     set({ theme })
     debouncedSave()
+  },
+
+  // ── Font ──
+  setFontSize: (size) => {
+    const clamped = Math.min(Math.max(size, 8), 32)
+    set({ fontSize: clamped })
+    debouncedSave()
+  },
+  zoomIn: () => {
+    const { fontSize } = get()
+    get().setFontSize(fontSize + 1)
+  },
+  zoomOut: () => {
+    const { fontSize } = get()
+    get().setFontSize(fontSize - 1)
+  },
+  zoomReset: () => {
+    get().setFontSize(13)
   },
 
   // ── Settings ──
@@ -379,7 +399,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       })),
     }))
 
-    set({ groups, activeAgentId: data.activeAgentId, theme: data.theme ?? 'dark' })
+    set({ groups, activeAgentId: data.activeAgentId, theme: data.theme ?? 'dark', fontSize: data.fontSize ?? 13 })
   },
 
   persist: () => {

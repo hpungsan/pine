@@ -65,17 +65,35 @@ app.whenReady().then(() => {
         { role: 'selectAll' },
       ],
     },
-    ...(isDev
-      ? [{
-          label: 'View',
-          submenu: [
-            { role: 'reload' as const },
-            { role: 'forceReload' as const },
-            { type: 'separator' as const },
-            { role: 'toggleDevTools' as const },
-          ],
-        }]
-      : []),
+    {
+      label: 'View',
+      submenu: [
+        {
+          label: 'Zoom In',
+          accelerator: 'CmdOrCtrl+=',
+          click: () => mainWindow?.webContents.send(IPC.MENU_ZOOM_IN),
+        },
+        {
+          label: 'Zoom Out',
+          accelerator: 'CmdOrCtrl+-',
+          click: () => mainWindow?.webContents.send(IPC.MENU_ZOOM_OUT),
+        },
+        {
+          label: 'Reset Zoom',
+          accelerator: 'CmdOrCtrl+0',
+          click: () => mainWindow?.webContents.send(IPC.MENU_ZOOM_RESET),
+        },
+        ...(isDev
+          ? [
+              { type: 'separator' as const },
+              { role: 'reload' as const },
+              { role: 'forceReload' as const },
+              { type: 'separator' as const },
+              { role: 'toggleDevTools' as const },
+            ]
+          : []),
+      ],
+    },
     {
       label: 'Terminal',
       submenu: [

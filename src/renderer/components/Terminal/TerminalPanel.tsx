@@ -62,6 +62,7 @@ export function TerminalPanel({ ptyId, active }: Props) {
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
   const theme = useAppStore((s) => s.theme)
+  const fontSize = useAppStore((s) => s.fontSize)
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -69,10 +70,10 @@ export function TerminalPanel({ ptyId, active }: Props) {
     const termDiv = containerRef.current
     termDiv.innerHTML = ''
 
-    const currentTheme = useAppStore.getState().theme
+    const { theme: currentTheme, fontSize: currentFontSize } = useAppStore.getState()
 
     const term = new Terminal({
-      fontSize: 13,
+      fontSize: currentFontSize,
       fontFamily: "'SF Mono', Menlo, 'Cascadia Code', monospace",
       cursorBlink: true,
       cursorStyle: 'bar',
@@ -134,6 +135,13 @@ export function TerminalPanel({ ptyId, active }: Props) {
     if (!termRef.current) return
     termRef.current.options.theme = theme === 'light' ? lightTermTheme : darkTermTheme
   }, [theme])
+
+  // Update font size reactively
+  useEffect(() => {
+    if (!termRef.current) return
+    termRef.current.options.fontSize = fontSize
+    fitRef.current?.fit()
+  }, [fontSize])
 
   // Focus + refit when becoming active
   useEffect(() => {
