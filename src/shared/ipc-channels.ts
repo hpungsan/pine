@@ -5,7 +5,6 @@ export const IPC = {
   PTY_RESIZE: 'pty:resize',
   PTY_DESTROY: 'pty:destroy',
   PTY_LIST: 'pty:list',
-  PTY_REATTACH: 'pty:reattach',
   PTY_DATA: 'pty:data',
   PTY_EXIT: 'pty:exit',
 

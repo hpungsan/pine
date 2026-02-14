@@ -326,11 +326,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
 
     // Delete project file from disk
-    window.api.project.delete(projectId)
+    window.api.project.delete(projectId).catch(() => {})
     debouncedSave()
   },
 
-  renameProject: (projectId, name) => {
+  renameProject: async (projectId, name) => {
     const state = get()
     const projects = state.projects.map((p) =>
       p.id === projectId ? { ...p, name } : p
@@ -341,6 +341,15 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     set(updates)
     debouncedSave()
+
+    // Persist rename into the per-project file for non-active projects
+    if (state.activeProjectId !== projectId) {
+      const data = await window.api.project.load(projectId) as ProjectPersistedState | null
+      if (data) {
+        data.name = name
+        await window.api.project.save(projectId, data)
+      }
+    }
   },
 
   refreshProjectGit: async () => {
@@ -517,7 +526,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     spawningAgents.add(agentId)
 
     const agentCwd = found.agent.cwd ?? found.workspace.path
-    const hasSession = await window.api.app.claudeSessionExists(found.workspace.path, found.agent.sessionId)
+    const hasSession = await window.api.app.claudeSessionExists(agentCwd, found.agent.sessionId)
     let ptyId: string
     try {
       ptyId = await spawnClaude(found.agent.sessionId, agentCwd, hasSession)
@@ -579,6 +588,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
 
     set({ workspaces, activeAgentId })
+    debouncedSave()
   },
 
   reattachAgent: (agentId) => {
@@ -593,6 +603,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       ),
     }))
     set({ workspaces, activeAgentId: agentId, settingsOpen: false })
+    debouncedSave()
   },
 
   stopAgent: (agentId) => {

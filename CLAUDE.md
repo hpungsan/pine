@@ -8,7 +8,7 @@ A workspace for agentic development. Desktop app (Electron) for managing Claude 
 CLAUDE.md                — Project context for Claude Code
 docs/DESIGN.md           — Design doc (spec, data model, tech)
 docs/BACKLOG.md          — Deferred features, Phase 2/3
-dev/phase1.md            — Phase 1 implementation plan + milestones
+dev/BUILD.md             — Build & rebuild notes
 src/
   shared/
     ipc-channels.ts      — IPC channel name constants
@@ -71,8 +71,8 @@ bun run build                    # Production build check
 ## Key Concepts
 
 - **Project** — A repo or directory opened in Pine. Top-level container. Has git awareness (branch, remote URL) when inside a git repo. Non-git directories work in degraded mode.
-- **Workspace** — A collapsible folder of agents within a project. Has a type (`base` or `worktree` — worktree stubbed for Phase B). Tracks current git branch.
-- **Agent** — A named terminal session running Claude Code. Has a session ID (`--session-id` for new, `--resume` for existing). CWD defaults to workspace path, optional override.
+- **Workspace** — A collapsible folder of agents within a project. Has a type (`base` or `worktree` — worktree not implemented yet). Tracks current git branch.
+- **Agent** — A named terminal session running Claude Code. Has a session ID (`--session-id` for new, `--resume` for existing). CWD defaults to workspace path.
 - **Bottom Shell** — An ephemeral utility shell (not Claude Code). Not persisted. Opens in project directory.
 
 ## Data Model
@@ -101,7 +101,7 @@ Workspace
 Agent
   ├── id, name
   ├── sessionId: string
-  ├── cwd: string | null        — optional override, defaults to workspace.path
+  ├── cwd: string | null        — reserved for future override; currently unused
   ├── status: 'alive' | 'dead'
   ├── ptyId: string | null      — runtime only
   ├── attached: boolean          — runtime only, defaults true (tab visible vs background)
@@ -124,6 +124,6 @@ Agent
 
 ## Current Phase
 
-**Phase A: Project Model + Git Awareness** — Implemented. Restructured data model from `Group → Agent` to `Project → Workspace → Agent`. Per-project storage. Git branch display. Project switcher.
+**Project Model + Git Awareness** — Implemented. Restructured data model from `Group → Agent` to `Project → Workspace → Agent`. Per-project storage. Git branch display. Project switcher.
 
 Read `docs/DESIGN.md` for full spec. Read `docs/BACKLOG.md` for deferred features.

@@ -24,7 +24,7 @@ A **Project** is the top-level container representing a repo or directory. Proje
 
 Agents are organized into **Workspaces** within a project. Workspaces replace the old "Group" concept.
 
-- Each workspace has a type: `base` (default) or `worktree` (stubbed for Phase B)
+- Each workspace has a type: `base` (default) or `worktree` (not implemented yet)
 - Base workspaces use the project's root path as their working directory
 - Workspaces track and display the current git branch
 - Collapsible in the sidebar
@@ -34,7 +34,7 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - Each agent is an embedded terminal running a Claude Code session
 - Tied to a session ID (supports `claude --session-id <id>`)
 - User can name agents (display name, doesn't affect the session)
-- CWD defaults to workspace path, with optional per-agent override
+- CWD defaults to workspace path (no per-agent override yet)
 - "New Agent" generates a UUID, spawns `claude --session-id <uuid>` — Pine owns the ID before the process starts
 - Status: **alive** (process running) or **dead** (process exited)
 - Attached state: **attached** (visible in tab bar) or **detached** (running in background, no tab). `attached` is runtime-only, not persisted — all agents start as attached on load.
@@ -119,7 +119,7 @@ Agent
   ├── id: string
   ├── name: string (user-set)
   ├── sessionId: string (claude code session ID)
-  ├── cwd: string | null (optional override, defaults to workspace.path)
+  ├── cwd: string | null (reserved for future override; currently unused)
   ├── status: "alive" | "dead"
   ├── ptyId: string | null (runtime only, not persisted)
   ├── attached: boolean (runtime only, not persisted — defaults to true)

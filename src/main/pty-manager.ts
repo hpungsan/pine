@@ -97,14 +97,6 @@ export class PtyManager {
     }, 3000)
   }
 
-  reattach(ptyId: string, webContents: WebContents): boolean {
-    const instance = this.ptys.get(ptyId)
-    if (!instance) return false
-    instance.webContents = webContents
-    try { process.kill(instance.process.pid, 'SIGWINCH') } catch {}
-    return true
-  }
-
   list(): string[] {
     return Array.from(this.ptys.keys())
   }

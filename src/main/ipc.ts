@@ -1,5 +1,5 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
-import { join } from 'path'
+import { join, resolve } from 'path'
 import { homedir } from 'os'
 import { mkdir, writeFile, readFile, rename, unlink, access } from 'fs/promises'
 import { mkdirSync, writeFileSync } from 'fs'
@@ -13,6 +13,15 @@ const STATE_DIR = join(homedir(), '.pine')
 const PROJECTS_DIR = join(STATE_DIR, 'projects')
 const STATE_FILE = join(STATE_DIR, 'state.json')
 const STATE_TMP = join(STATE_DIR, 'state.json.tmp')
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function safeProjectPath(id: string): string {
+  if (!UUID_RE.test(id)) throw new Error('Invalid project id')
+  const file = resolve(PROJECTS_DIR, `${id}.json`)
+  if (!file.startsWith(PROJECTS_DIR + '/')) throw new Error('Invalid project id')
+  return file
+}
 
 export function getPtyManager(): PtyManager {
   return ptyManager
@@ -40,12 +49,6 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC.PTY_LIST, async () => {
     return ptyManager.list()
-  })
-
-  ipcMain.handle(IPC.PTY_REATTACH, async (_e, ptyId: string) => {
-    const win = BrowserWindow.fromWebContents(_e.sender)
-    if (!win) throw new Error('No window found')
-    return ptyManager.reattach(ptyId, win.webContents)
   })
 
   // ── State persistence ──
@@ -93,17 +96,17 @@ export function registerIpcHandlers(): void {
 
   // ── Per-project persistence ──
   ipcMain.handle(IPC.PROJECT_SAVE, async (_e, id: string, data: unknown) => {
+    const file = safeProjectPath(id)
     await mkdir(PROJECTS_DIR, { recursive: true })
-    const file = join(PROJECTS_DIR, `${id}.json`)
-    const tmp = join(PROJECTS_DIR, `${id}.json.tmp`)
+    const tmp = file + '.tmp'
     await writeFile(tmp, JSON.stringify(data, null, 2), 'utf-8')
     await rename(tmp, file)
   })
 
   ipcMain.on(IPC.PROJECT_SAVE_SYNC, (event, id: string, data: unknown) => {
     try {
+      const file = safeProjectPath(id)
       mkdirSync(PROJECTS_DIR, { recursive: true })
-      const file = join(PROJECTS_DIR, `${id}.json`)
       writeFileSync(file, JSON.stringify(data, null, 2), 'utf-8')
       event.returnValue = true
     } catch {
@@ -113,7 +116,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC.PROJECT_LOAD, async (_e, id: string) => {
     try {
-      const file = join(PROJECTS_DIR, `${id}.json`)
+      const file = safeProjectPath(id)
       const raw = await readFile(file, 'utf-8')
       return JSON.parse(raw)
     } catch {
@@ -123,7 +126,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC.PROJECT_DELETE, async (_e, id: string) => {
     try {
-      const file = join(PROJECTS_DIR, `${id}.json`)
+      const file = safeProjectPath(id)
       await unlink(file)
     } catch {
       // File may not exist, that's fine

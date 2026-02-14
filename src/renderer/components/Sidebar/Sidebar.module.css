@@ -35,7 +35,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--text-md);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-semibold);
   color: var(--text-primary);
   letter-spacing: -0.2px;
 }

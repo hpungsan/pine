@@ -2,17 +2,20 @@
 
 A workspace for agentic development.
 
-Spawn, organize, and manage Claude Code sessions in a desktop app. Each agent gets a named terminal, grouping, and session persistence. Close the app, reopen, click an agent — you're back in the same conversation.
+Spawn, organize, and manage Claude Code sessions in a desktop app. Each agent gets a named terminal, organized into projects and workspaces. Close the app, reopen, click an agent — you're back in the same conversation.
 
 Not an IDE — the control plane that sits alongside your IDE.
 
 ## Features
 
+- **Projects** — Open any directory as a project, auto-detects git root
+- **Workspaces** — Organize agents into collapsible folders within a project
 - **Agents** — Each agent is an embedded terminal running a Claude Code session
 - **Naming** — Label agents however you want
-- **Groups** — Organize agents into collapsible folders (by project, feature, whatever)
-- **Persistence** — Session IDs saved across restarts, resume via `claude --session-id`
+- **Persistence** — Session IDs saved across restarts, resume via `claude --resume`
+- **Git awareness** — Shows current branch per workspace, detects remote URL
 - **Status** — See which agents are running or stopped
+- **Bottom shells** — Ephemeral utility terminals for quick commands
 
 ## Tech
 
@@ -20,7 +23,8 @@ Not an IDE — the control plane that sits alongside your IDE.
 - [React](https://react.dev/) (frontend UI)
 - [xterm.js](https://xtermjs.org/) (terminal emulation)
 - [node-pty](https://github.com/microsoft/node-pty) (PTY management)
-- Local state at `~/.pine/`
+- [Zustand](https://zustand.docs.pmnd.rs/) (state management)
+- Local state at `~/.pine/` (global `state.json` + per-project `projects/<id>.json`)
 - macOS first
 
 ## Development
@@ -35,4 +39,4 @@ Requires [Bun](https://bun.sh/) and [Claude Code](https://docs.anthropic.com/en/
 
 ## Status
 
-Phase 1 (MVP) implemented — session management, groups, persistence, sidebar.
+Project Model + Git Awareness implemented — projects, workspaces, per-project persistence, git branch display, project switcher.

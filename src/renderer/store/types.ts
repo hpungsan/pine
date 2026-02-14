@@ -94,7 +94,7 @@ export interface AppState {
   openProject: (dirPath: string) => Promise<void>
   switchProject: (projectId: string) => Promise<void>
   removeProject: (projectId: string) => void
-  renameProject: (projectId: string, name: string) => void
+  renameProject: (projectId: string, name: string) => Promise<void>
   refreshProjectGit: () => Promise<void>
 
   // Workspace actions (replaces group actions)
