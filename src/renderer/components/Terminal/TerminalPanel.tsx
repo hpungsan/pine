@@ -96,14 +96,15 @@ export function TerminalPanel({ ptyId, active }: Props) {
 
     // Defer fit until container has real dimensions
     let fitAttempts = 0
+    let fitRafId: number
     function tryFit() {
       if (termDiv.clientWidth > 0 && termDiv.clientHeight > 0) {
         fitAddon.fit()
       } else if (++fitAttempts < 30) {
-        requestAnimationFrame(tryFit)
+        fitRafId = requestAnimationFrame(tryFit)
       }
     }
-    requestAnimationFrame(tryFit)
+    fitRafId = requestAnimationFrame(tryFit)
 
     // ResizeObserver for reflow
     let resizeTimer: ReturnType<typeof setTimeout>
@@ -118,9 +119,11 @@ export function TerminalPanel({ ptyId, active }: Props) {
     term.onResize(({ cols, rows }) => window.api.pty.resize(ptyId, cols, rows))
     const unsubData = window.api.pty.onData(ptyId, (data) => term.write(data))
 
-    setTimeout(() => term.focus(), 50)
+    const focusTimer = setTimeout(() => term.focus(), 50)
 
     return () => {
+      cancelAnimationFrame(fitRafId)
+      clearTimeout(focusTimer)
       observer.disconnect()
       clearTimeout(resizeTimer)
       unsubData()

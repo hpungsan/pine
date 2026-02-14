@@ -56,12 +56,13 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 ### Settings
 
 - **Theme:** Light/dark mode toggle, persisted across restarts
-- **Font size:** Terminal font size (8–32px, default 13). Adjustable via Settings stepper, `Cmd+=`/`Cmd+-`/`Cmd+0`, or View menu. Persisted across restarts. Applied to all terminals live.
+- **Terminal font size:** Terminal font size (8–32px, default 13). Adjustable via Settings stepper, `Cmd+=`/`Cmd+-`/`Cmd+0`, or View menu. Persisted across restarts. Applied to all terminals live.
+- **UI font size:** Scales all non-terminal UI text (sidebar, tabs, dialogs, welcome text) via a `--ui-scale` CSS custom property that multiplies `--text-*` design tokens. Range 80%–140% in 10% steps, default 100%. Settings-only (no keyboard shortcut) — set-once preference. Terminal text is unaffected.
 - Settings accessible from sidebar gear icon, appears as a tab
 
 ### Session Persistence
 
-- App remembers all projects, workspaces, agents, session IDs, theme, and font size across restarts
+- App remembers all projects, workspaces, agents, session IDs, theme, font size, and UI scale across restarts
 - Reopening an agent resumes the Claude Code session via `--resume`
 - Global state stored at `~/.pine/state.json`
 - Per-project state stored at `~/.pine/projects/<id>.json`
@@ -96,7 +97,8 @@ GlobalPersistedState (state.json)
   ├── activeProjectId: string | null
   ├── projects: ProjectMeta[]   — { id, name, path }
   ├── theme: 'light' | 'dark'
-  └── fontSize: number
+  ├── fontSize: number
+  └── uiScale: number           — UI text scale multiplier (0.8–1.4, default 1.0)
 
 ProjectPersistedState (projects/<id>.json)
   ├── id: string
@@ -243,10 +245,11 @@ Menu channels (main → renderer):
 - **Zustand store** with debounced save (500ms) on state changes — writes both global and project files
 - **Sync flush** on `beforeunload` via `ipcRenderer.sendSync` → `writeFileSync` for both files
 - **Atomic writes**: main process writes to `.tmp`, renames to final path
-- **Global persisted slice** contains: project list, active project ID, theme, font size
+- **Global persisted slice** contains: project list, active project ID, theme, font size, UI scale
 - **Project persisted slice** strips runtime fields (`ptyId`, `attached`) and writes all agents as `status: "dead"`
 - **Hydration**: on startup, kills any PTYs remaining in the main process map (HMR cleanup), loads global state, then loads active project if one exists, marks all agents dead
-- **Theme** and **font size** are global; bottom shells are not persisted
+- **Theme**, **font size**, and **UI scale** are global; bottom shells are not persisted
+- **UI scale** is applied via a `--ui-scale` CSS custom property on `:root`. The `--text-*` design tokens use `calc(Npx * var(--ui-scale))`. The CSS var is set from a Zustand subscriber in `index.tsx` (same pattern as theme).
 
 ### Git Service
 
@@ -298,3 +301,21 @@ Pine | Edit | View | Terminal | Window
 - **Terminal-native.** Any CLI works. Claude Code gets first-class features (session resume), but Pine is a terminal workspace, not a Claude Code wrapper.
 - **Workspace > IDE.** Pine organizes agents, not files. Your IDE is still your IDE.
 - **Workspace stands alone.** Even without Moss, Pine should be useful as a session workspace.
+
+---
+
+## Technical Notes
+
+Accepted tradeoffs and known minor issues in the current implementation.
+
+### Zustand subscriber runs on every state change
+
+The `index.tsx` subscriber that syncs `data-theme` and `--ui-scale` to the DOM fires on every Zustand state update, even when those values haven't changed. The DOM writes are idempotent and extremely cheap (no layout triggered unless the value actually differs), so adding `subscribeWithSelector` middleware isn't worth the complexity.
+
+### Sidebar has many Zustand subscriptions
+
+`Sidebar.tsx` has ~24 separate `useAppStore()` calls — ~19 for action functions, ~5 for state. Each creates a subscription whose selector runs on every state update. However, action selectors always return the same stable function reference, so `Object.is` short-circuits and no re-render is triggered. The per-selector overhead is negligible at this scale.
+
+### Inline ref callbacks on edit inputs
+
+The inline `ref={(el) => { if (el) el.select() }}` on workspace/agent rename inputs creates a new function identity per render. In React 18+, this causes the callback to re-fire on external re-renders, potentially re-selecting text while the user is mid-edit. In practice this rarely manifests because the inputs use `defaultValue` (uncontrolled) and external re-renders during active editing are uncommon.

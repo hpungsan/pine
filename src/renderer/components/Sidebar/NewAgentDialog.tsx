@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import styles from './NewAgentDialog.module.css'
 
 interface Props {
@@ -9,20 +9,20 @@ interface Props {
 
 export function NewAgentDialog({ defaultName, onConfirm, onCancel }: Props) {
   const [name, setName] = useState(defaultName)
-
-  const handleSubmit = useCallback(() => {
-    const trimmed = name.trim()
-    if (trimmed) onConfirm(trimmed)
-  }, [name, onConfirm])
+  const nameRef = useRef(name)
+  nameRef.current = name
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCancel()
-      if (e.key === 'Enter') handleSubmit()
+      if (e.key === 'Enter') {
+        const trimmed = nameRef.current.trim()
+        if (trimmed) onConfirm(trimmed)
+      }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [onCancel, handleSubmit])
+  }, [onConfirm, onCancel])
 
   return (
     <div className={styles.overlay} onClick={onCancel}>
@@ -39,7 +39,7 @@ export function NewAgentDialog({ defaultName, onConfirm, onCancel }: Props) {
 
         <div className={styles.actions}>
           <button className={styles.cancelBtn} onClick={onCancel}>Cancel</button>
-          <button className={styles.confirmBtn} onClick={handleSubmit}>Create</button>
+          <button className={styles.confirmBtn} onClick={() => { const t = name.trim(); if (t) onConfirm(t) }}>Create</button>
         </div>
       </div>
     </div>

@@ -82,7 +82,8 @@ GlobalPersistedState (state.json)
   ├── activeProjectId: string | null
   ├── projects: ProjectMeta[]   — { id, name, path }
   ├── theme: 'light' | 'dark'
-  └── fontSize: number
+  ├── fontSize: number
+  └── uiScale: number           — UI text scale multiplier (0.8–1.4, default 1.0)
 
 ProjectPersistedState (projects/<id>.json)
   ├── id, name, path

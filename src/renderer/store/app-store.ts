@@ -241,15 +241,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     const meta: ProjectMeta = { id: projectId, name: projectName, path: projectPath }
 
     // Save current project before switching
-    if (state.activeProjectId) {
+    // Re-read state — projects/workspaces may have changed during awaits above
+    const current = get()
+    if (current.activeProjectId) {
       const currentSlice = getProjectSlice()
       if (currentSlice) {
         await window.api.project.save(currentSlice.id, currentSlice)
       }
-      killProjectAgents(state.workspaces)
+      killProjectAgents(current.workspaces)
     }
 
-    const projects = [...state.projects, meta]
+    const projects = [...get().projects, meta]
 
     set({
       projects,
@@ -279,7 +281,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (currentSlice) {
         await window.api.project.save(currentSlice.id, currentSlice)
       }
-      killProjectAgents(state.workspaces)
+      // Re-read after await — agents may have spawned during save
+      killProjectAgents(get().workspaces)
     }
 
     // Load new project
@@ -377,7 +380,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       })
     )
 
-    set({ projectRemote: remote, workspaces })
+    // Merge fresh workspace state with updated branches
+    const freshWorkspaces = get().workspaces
+    const branchMap = new Map(workspaces.map((ws) => [ws.id, ws.branch]))
+    const merged = freshWorkspaces.map((ws) => {
+      const updatedBranch = branchMap.get(ws.id)
+      return updatedBranch !== undefined ? { ...ws, branch: updatedBranch } : ws
+    })
+    set({ projectRemote: remote, workspaces: merged })
     debouncedSave()
   },
 
@@ -398,7 +408,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       collapsed: false,
       agents: [],
     }
-    set({ workspaces: [...state.workspaces, workspace] })
+    set({ workspaces: [...get().workspaces, workspace] })
     debouncedSave()
   },
 
@@ -478,7 +488,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       lastActiveAt: Date.now(),
     }
 
-    const workspaces = state.workspaces.map((w) =>
+    // Re-read state after await to avoid overwriting concurrent changes
+    const workspaces = get().workspaces.map((w) =>
       w.id === workspaceId ? { ...w, agents: [...w.agents, agent] } : w
     )
     set({ workspaces, activeAgentId: agentId })
@@ -553,7 +564,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     // Register exit listener immediately
     registerExitListener(ptyId, agentId, get, set)
 
-    const workspaces = state.workspaces.map((ws) => ({
+    // Re-read state after await to avoid overwriting concurrent changes
+    const workspaces = get().workspaces.map((ws) => ({
       ...ws,
       agents: ws.agents.map((a) =>
         a.id === agentId ? { ...a, status: 'alive' as const, ptyId, attached: true, lastActiveAt: Date.now() } : a
