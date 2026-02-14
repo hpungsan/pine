@@ -51,9 +51,8 @@ window.addEventListener('beforeunload', () => {
   window.api.state.saveSync(getPersistedSlice())
 })
 
-async function spawnClaude(sessionId: string, cwd: string, resume: boolean): Promise<string> {
-  const flag = resume ? '--resume' : '--session-id'
-  return window.api.pty.create(cwd, ['claude', flag, sessionId])
+async function spawnClaude(sessionId: string, cwd: string): Promise<string> {
+  return window.api.pty.create(cwd, ['claude', '--session-id', sessionId])
 }
 
 // Track onExit unsub functions so we can clean up listeners
@@ -159,7 +158,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const group = state.groups.find((g) => g.id === groupId)
     if (!group) return
 
-    const ptyId = await spawnClaude(sessionId, cwd, false)
+    const ptyId = await spawnClaude(sessionId, cwd)
 
     // Register exit listener immediately — before any other await or tick
     registerExitListener(ptyId, agentId, get, set)
@@ -228,7 +227,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const found = findAgent(state.groups, agentId)
     if (!found || found.agent.status === 'alive') return
 
-    const ptyId = await spawnClaude(found.agent.sessionId, found.agent.cwd, true)
+    const ptyId = await spawnClaude(found.agent.sessionId, found.agent.cwd)
 
     // Register exit listener immediately — before any other await or tick
     registerExitListener(ptyId, agentId, get, set)
@@ -250,8 +249,31 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  closeTab: (agentId) => {
+    const state = get()
+    const found = findAgent(state.groups, agentId)
+    if (!found || !found.agent.ptyId) return
+
+    // Switch active agent if closing the active tab
+    if (state.activeAgentId === agentId) {
+      const aliveAgents = state.groups
+        .flatMap((g) => g.agents)
+        .filter((a) => a.ptyId && a.id !== agentId)
+      set({ activeAgentId: aliveAgents.length > 0 ? aliveAgents[aliveAgents.length - 1].id : null })
+    }
+
+    // Kill PTY — exit listener marks agent as dead
+    window.api.pty.destroy(found.agent.ptyId)
+  },
+
   // ── Persistence ──
   hydrateFromDisk: async () => {
+    // Kill any orphan PTYs left over from a previous session or HMR reload
+    const livePtys = await window.api.pty.list()
+    for (const ptyId of livePtys) {
+      window.api.pty.destroy(ptyId)
+    }
+
     const data = await window.api.state.load() as PersistedState | null
     if (!data?.groups) return
 

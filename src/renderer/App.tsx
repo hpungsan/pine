@@ -2,6 +2,7 @@ import { Allotment } from 'allotment'
 import 'allotment/dist/style.css'
 import { useAppStore } from './store/app-store'
 import { Sidebar } from './components/Sidebar/Sidebar'
+import { TabBar } from './components/TabBar/TabBar'
 import { TerminalPanel } from './components/Terminal/TerminalPanel'
 import { SettingsPanel } from './components/Sidebar/SettingsPanel'
 import styles from './App.module.css'
@@ -22,32 +23,35 @@ export function App() {
       </Allotment.Pane>
       <Allotment.Pane>
         <div className={styles.center}>
-          {agentsWithPty.map((agent) => (
-            <TerminalPanel
-              key={agent.ptyId!}
-              ptyId={agent.ptyId!}
-              active={!settingsOpen && agent.id === activeAgentId}
-            />
-          ))}
+          <TabBar />
+          <div className={styles.terminalArea}>
+            {agentsWithPty.map((agent) => (
+              <TerminalPanel
+                key={agent.ptyId!}
+                ptyId={agent.ptyId!}
+                active={!settingsOpen && agent.id === activeAgentId}
+              />
+            ))}
 
-          {settingsOpen && <SettingsPanel />}
+            {settingsOpen && <SettingsPanel />}
 
-          {!settingsOpen && !hasAgents && (
-            <div className={styles.welcome}>
-              <div className={styles.welcomeTitle}>pine</div>
-              <div className={styles.welcomeHint}>
-                Create a group, then add an agent to start a Claude Code session.
+            {!settingsOpen && !hasAgents && (
+              <div className={styles.welcome}>
+                <div className={styles.welcomeTitle}>pine</div>
+                <div className={styles.welcomeHint}>
+                  Create a group, then add an agent to start a Claude Code session.
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {!settingsOpen && hasAgents && agentsWithPty.length === 0 && (
-            <div className={styles.welcome}>
-              <div className={styles.welcomeHint}>
-                Click an agent to resume its session.
+            {!settingsOpen && hasAgents && agentsWithPty.length === 0 && (
+              <div className={styles.welcome}>
+                <div className={styles.welcomeHint}>
+                  Click an agent to resume its session.
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </Allotment.Pane>
     </Allotment>

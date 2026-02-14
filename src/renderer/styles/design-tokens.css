@@ -79,6 +79,7 @@
 
   /* Layout */
   --titlebar-height: 38px;
+  --tab-height: 38px;
 }
 
 [data-theme="light"] {

@@ -66,6 +66,7 @@ export interface AppState extends Workspace {
   renameAgent: (agentId: string, name: string) => void
   resumeAgent: (agentId: string) => Promise<void>
   setActiveAgent: (agentId: string | null) => void
+  closeTab: (agentId: string) => void
 
   // Persistence
   hydrateFromDisk: () => Promise<void>
