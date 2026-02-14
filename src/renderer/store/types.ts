@@ -56,6 +56,11 @@ export interface SessionInfo {
   firstMessage: string | null
 }
 
+export interface SessionMessage {
+  role: 'user' | 'assistant'
+  text: string
+}
+
 export interface BottomShell {
   id: string
   name: string

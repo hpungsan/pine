@@ -36,7 +36,8 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - User can name agents (display name, doesn't affect the session)
 - CWD defaults to workspace path (no per-agent override yet)
 - **New Agent** dialog has two modes: **Create** (generates a UUID, spawns `claude --session-id <uuid>`) and **Import** (paste a session ID or pick from a list of existing sessions on disk)
-- **Import mode** lists session files found in `~/.claude/projects/<encoded>/` for the workspace's project path. Each row shows truncated session ID, relative timestamp, and first user message preview. Sessions already in the workspace are shown dimmed with an "in workspace" badge. Users can also paste a UUID directly with live validation.
+- **Import mode** lists session files found in `~/.claude/projects/<encoded>/` for the workspace's project path. Each row shows truncated session ID, relative timestamp, first user message preview, and a "preview" link (`time · preview`). Sessions already in the project are shown dimmed with an "in project" badge. Users can also paste a UUID directly with live validation.
+- **Session preview**: Clicking "preview" on a session row opens a side panel next to the dialog showing the conversation (user/assistant message pairs extracted from the first 64KB of the JSONL file). Escape closes the preview panel first, then the dialog. Preview fetches via `app:preview-claude-session` IPC channel.
 - Imported agents are created as `status: 'dead'` with no PTY. Clicking them later triggers the normal resume flow (`--resume`)
 - Status: **alive** (process running) or **dead** (process exited)
 - Attached state: **attached** (visible in tab bar) or **detached** (running in background, no tab). `attached` is runtime-only, not persisted — all agents start as attached on load.
@@ -234,6 +235,7 @@ App channels:
   app:select-directory        invoke  Open native directory picker
   app:claude-session-exists   invoke  Check if Claude session file exists on disk
   app:list-claude-sessions    invoke  List session files for a project path (returns SessionInfo[])
+  app:preview-claude-session  invoke  Read first 64KB of a session file, return user/assistant messages
 
 Menu channels (main → renderer):
   menu:toggle-terminal  event   Toggle bottom panel
@@ -283,6 +285,7 @@ Each method: try/catch → return null/'' on failure. No error dialogs from main
   - **NOTE:** The encoded path (e.g., `-Users-foo-myproject`) is derived by mirroring Claude Code's internal project path encoding. This is a brittle coupling — if Claude Code changes its encoding scheme, the existence check silently returns false and falls back to `--session-id`, which then errors with "session ID already in use." See: https://github.com/anthropics/claude-code/issues/5524
   - The lookup uses `workspace.path` (= git root), not `agent.cwd`, because Claude Code resolves its project path to the git root regardless of launch CWD.
 - **Session listing**: `app:list-claude-sessions` reads `.jsonl` files from `~/.claude/projects/<encoded>/`, filters to UUID-named files (skips subdirectories/subagent sessions), reads first 8KB of each file to extract the first user message, returns results sorted by mtime desc. CC-specific knowledge is contained entirely in `ipc.ts`.
+- **Session preview**: `app:preview-claude-session` reads the first 64KB of a session file, extracts user/assistant message pairs (200 chars each, whitespace-normalized), returns them as `SessionMessage[]`. Used by the import dialog's side panel.
 - **Import edge case**: If a user pastes a UUID from a different project, `claudeSessionExists()` checks the current project's encoded path only — returns false and spawns with `--session-id`. This works because Claude Code sessions are project-scoped (same UUID can exist under different project paths). If Claude Code ever adds global session uniqueness, this would error with "session ID already in use." Accepted for v1.
 - `--session-id` is for new sessions only (errors if session already exists). `--resume` loads an existing session.
 - No stdout parsing — Pine owns the session ID before the process starts

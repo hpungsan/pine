@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import type { SessionInfo } from '../../store/types'
+import type { SessionInfo, SessionMessage } from '../../store/types'
 import styles from './NewAgentDialog.module.css'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -34,6 +34,9 @@ export function NewAgentDialog({ defaultName, workspacePath, existingSessionIds,
   const [sessions, setSessions] = useState<SessionInfo[]>([])
   const [loading, setLoading] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const [previewId, setPreviewId] = useState<string | null>(null)
+  const [previewMessages, setPreviewMessages] = useState<SessionMessage[]>([])
+  const [previewLoading, setPreviewLoading] = useState(false)
 
   const nameRef = useRef(name)
   nameRef.current = name
@@ -68,9 +71,31 @@ export function NewAgentDialog({ defaultName, workspacePath, existingSessionIds,
     return () => { cancelled = true }
   }, [mode, loaded, workspacePath, existingSessionIds])
 
+  // Load preview when previewId changes
+  useEffect(() => {
+    if (!previewId) return
+    let cancelled = false
+    setPreviewLoading(true)
+    setPreviewMessages([])
+    window.api.app.previewClaudeSession(workspacePath, previewId)
+      .then((messages) => {
+        if (cancelled) return
+        setPreviewMessages(messages)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (cancelled) return
+        setPreviewLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [previewId, workspacePath])
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel()
+      if (e.key === 'Escape') {
+        if (previewId) { setPreviewId(null); return }
+        onCancel()
+      }
       if (e.key === 'Enter') {
         const trimmed = nameRef.current.trim()
         if (modeRef.current === 'create') {
@@ -85,7 +110,7 @@ export function NewAgentDialog({ defaultName, workspacePath, existingSessionIds,
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [onConfirm, onImport, onCancel, existingSessionIds])
+  }, [onConfirm, onImport, onCancel, existingSessionIds, previewId])
 
   const handleSelectSession = (s: SessionInfo) => {
     if (existingSessionIds.has(s.sessionId)) return
@@ -97,104 +122,144 @@ export function NewAgentDialog({ defaultName, workspacePath, existingSessionIds,
     setName(autoName)
   }
 
+  const handlePreview = (e: React.MouseEvent, sid: string) => {
+    e.stopPropagation()
+    setPreviewId((prev) => (prev === sid ? null : sid))
+  }
+
   return (
     <div className={styles.overlay} onClick={onCancel}>
-      <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
-        <div className={styles.title}>New Agent</div>
+      <div className={`${styles.dialogWrapper} ${previewId ? styles.dialogWrapperExpanded : ''}`} onClick={(e) => e.stopPropagation()}>
+        <div className={styles.dialog}>
+          <div className={styles.title}>New Agent</div>
 
-        <div className={styles.modeTabs}>
-          <button
-            className={`${styles.modeTab} ${mode === 'create' ? styles.modeTabActive : ''}`}
-            onClick={() => setMode('create')}
-          >
-            Create
-          </button>
-          <button
-            className={`${styles.modeTab} ${mode === 'import' ? styles.modeTabActive : ''}`}
-            onClick={() => setMode('import')}
-          >
-            Import
-          </button>
-        </div>
-
-        <label className={styles.label}>Name</label>
-        <input
-          className={styles.input}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          autoFocus={mode === 'create'}
-        />
-
-        {mode === 'import' && (
-          <>
-            <label className={styles.label}>Session ID</label>
-            <input
-              className={`${styles.input} ${styles.pasteInput} ${sessionId.length > 0 ? (isDuplicate ? styles.pasteInvalid : isValidUUID ? styles.pasteValid : styles.pasteInvalid) : ''}`}
-              value={sessionId}
-              onChange={(e) => { setSessionId(e.target.value.trim()); setSelectedSessionId(null) }}
-              placeholder="Paste UUID..."
-              autoFocus
-            />
-            {isDuplicate && (
-              <span className={styles.helperText}>Already imported</span>
-            )}
-            {sessionId.length > 0 && !isValidUUID && (
-              <span className={styles.helperText}>Invalid UUID format</span>
-            )}
-
-            <label className={styles.label}>Sessions</label>
-            {loading && <span className={styles.loadingText}>Loading sessions...</span>}
-            {!loading && loaded && sessions.length === 0 && (
-              <span className={styles.emptyText}>No sessions found</span>
-            )}
-            {!loading && sessions.length > 0 && (
-              <div className={styles.sessionList}>
-                {sessions.map((s) => {
-                  const imported = existingSessionIds.has(s.sessionId)
-                  return (
-                    <div
-                      key={s.sessionId}
-                      className={`${styles.sessionItem} ${imported ? styles.sessionItemImported : ''} ${selectedSessionId === s.sessionId && sessionId.length === 0 ? styles.sessionItemSelected : ''}`}
-                      onClick={() => handleSelectSession(s)}
-                    >
-                      <div className={styles.sessionMeta}>
-                        <span className={styles.sessionId}>{s.sessionId.slice(0, 8)}</span>
-                        {imported
-                          ? <span className={styles.sessionBadge}>in project</span>
-                          : <span className={styles.sessionTime}>{timeAgo(s.lastModified)}</span>
-                        }
-                      </div>
-                      <div className={styles.sessionPreview}>
-                        {s.firstMessage || '(no messages)'}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </>
-        )}
-
-        <div className={styles.actions}>
-          <button className={styles.cancelBtn} onClick={onCancel}>Cancel</button>
-          {mode === 'create' ? (
+          <div className={styles.modeTabs}>
             <button
-              className={styles.confirmBtn}
-              onClick={() => { const t = name.trim(); if (t) onConfirm(t) }}
-              disabled={!name.trim()}
+              className={`${styles.modeTab} ${mode === 'create' ? styles.modeTabActive : ''}`}
+              onClick={() => { setMode('create'); setPreviewId(null) }}
             >
               Create
             </button>
-          ) : (
             <button
-              className={styles.confirmBtn}
-              onClick={() => { if (canImport && activeSessionId) onImport(name.trim(), activeSessionId) }}
-              disabled={!canImport}
+              className={`${styles.modeTab} ${mode === 'import' ? styles.modeTabActive : ''}`}
+              onClick={() => setMode('import')}
             >
               Import
             </button>
+          </div>
+
+          <label className={styles.label}>Name</label>
+          <input
+            className={styles.input}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoFocus={mode === 'create'}
+          />
+
+          {mode === 'import' && (
+            <>
+              <label className={styles.label}>Session ID</label>
+              <input
+                className={`${styles.input} ${styles.pasteInput} ${sessionId.length > 0 ? (isDuplicate ? styles.pasteInvalid : isValidUUID ? styles.pasteValid : styles.pasteInvalid) : ''}`}
+                value={sessionId}
+                onChange={(e) => { setSessionId(e.target.value.trim()); setSelectedSessionId(null) }}
+                placeholder="Paste UUID..."
+                autoFocus
+              />
+              {isDuplicate && (
+                <span className={styles.helperText}>Already imported</span>
+              )}
+              {sessionId.length > 0 && !isValidUUID && (
+                <span className={styles.helperText}>Invalid UUID format</span>
+              )}
+
+              <label className={styles.label}>Sessions</label>
+              {loading && <span className={styles.loadingText}>Loading sessions...</span>}
+              {!loading && loaded && sessions.length === 0 && (
+                <span className={styles.emptyText}>No sessions found</span>
+              )}
+              {!loading && sessions.length > 0 && (
+                <div className={styles.sessionList}>
+                  {sessions.map((s) => {
+                    const imported = existingSessionIds.has(s.sessionId)
+                    return (
+                      <div
+                        key={s.sessionId}
+                        className={`${styles.sessionItem} ${imported ? styles.sessionItemImported : ''} ${selectedSessionId === s.sessionId && sessionId.length === 0 ? styles.sessionItemSelected : ''}`}
+                        onClick={() => handleSelectSession(s)}
+                      >
+                        <div className={styles.sessionMeta}>
+                          <span className={styles.sessionId}>{s.sessionId.slice(0, 8)}</span>
+                          <span className={styles.sessionMetaRight}>
+                            {imported
+                              ? <span className={styles.sessionBadge}>in project</span>
+                              : <>
+                                  <span className={styles.sessionTime}>{timeAgo(s.lastModified)}</span>
+                                  <span className={styles.metaSep}>&middot;</span>
+                                  <button
+                                    className={`${styles.previewBtn} ${previewId === s.sessionId ? styles.previewBtnActive : ''}`}
+                                    onClick={(e) => handlePreview(e, s.sessionId)}
+                                  >
+                                    preview
+                                  </button>
+                                </>
+                            }
+                          </span>
+                        </div>
+                        <div className={styles.sessionPreview}>
+                          {s.firstMessage || '(no messages)'}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </>
           )}
+
+          <div className={styles.actions}>
+            <button className={styles.cancelBtn} onClick={onCancel}>Cancel</button>
+            {mode === 'create' ? (
+              <button
+                className={styles.confirmBtn}
+                onClick={() => { const t = name.trim(); if (t) onConfirm(t) }}
+                disabled={!name.trim()}
+              >
+                Create
+              </button>
+            ) : (
+              <button
+                className={styles.confirmBtn}
+                onClick={() => { if (canImport && activeSessionId) onImport(name.trim(), activeSessionId) }}
+                disabled={!canImport}
+              >
+                Import
+              </button>
+            )}
+          </div>
         </div>
+
+        {previewId && (
+          <div className={styles.previewPanel}>
+            <div className={styles.previewHeader}>
+              <span className={styles.previewTitle}>Preview</span>
+              <span className={styles.previewSessionId}>{previewId.slice(0, 8)}</span>
+              <button className={styles.previewClose} onClick={() => setPreviewId(null)}>&#10005;</button>
+            </div>
+            <div className={styles.previewBody}>
+              {previewLoading && <span className={styles.loadingText}>Loading...</span>}
+              {!previewLoading && previewMessages.length === 0 && (
+                <span className={styles.emptyText}>No messages</span>
+              )}
+              {!previewLoading && previewMessages.map((m, i) => (
+                <div key={i} className={`${styles.previewMessage} ${m.role === 'user' ? styles.previewUser : styles.previewAssistant}`}>
+                  <span className={styles.previewRole}>{m.role === 'user' ? 'You' : 'Claude'}</span>
+                  <span className={styles.previewText}>{m.text}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

@@ -192,6 +192,50 @@ export function registerIpcHandlers(): void {
     }
   })
 
+  // Preview a Claude Code session — read first 64KB, extract user/assistant messages.
+  ipcMain.handle(IPC.APP_PREVIEW_CLAUDE_SESSION, async (_e, projectPath: string, sessionId: string) => {
+    if (!UUID_RE.test(sessionId)) return []
+    const encoded = '-' + projectPath.split('/').filter(Boolean).join('-')
+    const filePath = join(homedir(), '.claude', 'projects', encoded, `${sessionId}.jsonl`)
+    try {
+      const fh = await open(filePath, 'r')
+      try {
+        const buf = Buffer.alloc(65536)
+        const { bytesRead } = await fh.read(buf, 0, 65536, 0)
+        const chunk = buf.toString('utf-8', 0, bytesRead)
+        const messages: Array<{ role: 'user' | 'assistant'; text: string }> = []
+        for (const line of chunk.split('\n')) {
+          if (!line.trim()) continue
+          try {
+            const obj = JSON.parse(line)
+            if (obj.type === 'user' && obj.message?.content) {
+              const text = typeof obj.message.content === 'string'
+                ? obj.message.content
+                : Array.isArray(obj.message.content)
+                ? obj.message.content.map((b: { text?: string }) => b.text ?? '').join('')
+                : ''
+              messages.push({ role: 'user', text: text.replace(/\s+/g, ' ').trim().slice(0, 200) })
+            } else if (obj.type === 'assistant' && obj.message?.content) {
+              const text = typeof obj.message.content === 'string'
+                ? obj.message.content
+                : Array.isArray(obj.message.content)
+                ? obj.message.content.filter((b: { type?: string }) => b.type === 'text').map((b: { text?: string }) => b.text ?? '').join('')
+                : ''
+              if (text.trim()) {
+                messages.push({ role: 'assistant', text: text.replace(/\s+/g, ' ').trim().slice(0, 200) })
+              }
+            }
+          } catch { /* skip malformed lines */ }
+        }
+        return messages
+      } finally {
+        await fh.close()
+      }
+    } catch {
+      return []
+    }
+  })
+
   // Check if a Claude Code session file exists on disk.
   // Session files live at ~/.claude/projects/-<path-with-dashes>/<sessionId>.jsonl
   ipcMain.handle(IPC.APP_CLAUDE_SESSION_EXISTS, async (_e, projectPath: string, sessionId: string) => {
