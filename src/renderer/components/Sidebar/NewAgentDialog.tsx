@@ -52,12 +52,20 @@ export function NewAgentDialog({ defaultName, workspacePath, existingSessionIds,
   // Load sessions when switching to import tab
   useEffect(() => {
     if (mode !== 'import' || loaded) return
+    let cancelled = false
     setLoading(true)
-    window.api.app.listClaudeSessions(workspacePath).then((results) => {
-      setSessions(results)
-      setLoading(false)
-      setLoaded(true)
-    })
+    window.api.app.listClaudeSessions(workspacePath)
+      .then((results) => {
+        if (cancelled) return
+        setSessions(results)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (cancelled) return
+        setLoading(false)
+        setLoaded(true)
+      })
+    return () => { cancelled = true }
   }, [mode, loaded, workspacePath, existingSessionIds])
 
   useEffect(() => {
@@ -152,7 +160,7 @@ export function NewAgentDialog({ defaultName, workspacePath, existingSessionIds,
                       <div className={styles.sessionMeta}>
                         <span className={styles.sessionId}>{s.sessionId.slice(0, 8)}</span>
                         {imported
-                          ? <span className={styles.sessionBadge}>in workspace</span>
+                          ? <span className={styles.sessionBadge}>in project</span>
                           : <span className={styles.sessionTime}>{timeAgo(s.lastModified)}</span>
                         }
                       </div>

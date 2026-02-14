@@ -174,7 +174,7 @@ export function registerIpcHandlers(): void {
                     : Array.isArray(obj.message.content)
                     ? obj.message.content.map((b: { text?: string }) => b.text ?? '').join('')
                     : ''
-                  firstMessage = text.slice(0, 80)
+                  firstMessage = text.replace(/\s+/g, ' ').trim().slice(0, 80)
                   break
                 }
               } catch { /* skip malformed lines */ }
