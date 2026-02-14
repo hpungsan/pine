@@ -1,0 +1,24 @@
+.terminalContainer {
+  position: absolute;
+  inset: 0;
+  background: var(--term-bg);
+  overflow: hidden;
+  padding: 4px 0 0 8px;
+  box-sizing: border-box;
+}
+
+.terminalContainer.active {
+  visibility: visible;
+  z-index: 1;
+}
+
+.terminalContainer.hidden {
+  visibility: hidden;
+  z-index: 0;
+}
+
+.terminalInner {
+  width: 100%;
+  height: 100%;
+  position: relative;
+}

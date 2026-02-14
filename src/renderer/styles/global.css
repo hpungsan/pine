@@ -1,0 +1,61 @@
+@import './design-tokens.css';
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: var(--surface-0);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+body {
+  -webkit-app-region: no-drag;
+}
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-default); border-radius: var(--radius-full); }
+::-webkit-scrollbar-thumb:hover { background: var(--border-strong); }
+::-webkit-scrollbar-corner { background: transparent; }
+
+:focus-visible {
+  outline: 1px solid var(--accent-primary);
+  outline-offset: -1px;
+  border-radius: var(--radius-sm);
+}
+
+::selection {
+  background: var(--term-selection);
+  color: inherit;
+}
+
+/* Allotment overrides: hide default separator, show 1px sash line */
+:root {
+  --separator-border: transparent;
+  --sash-hover-size: 1px;
+  --focus-border: var(--accent-primary);
+}
+
+.sash-container .sash {
+  background: transparent !important;
+}
+.sash-container .sash::before {
+  background: var(--border-subtle) !important;
+  transition: background var(--transition-default) !important;
+}
+.sash-container .sash:hover::before,
+.sash-container .sash.active::before {
+  background: var(--accent-primary) !important;
+  transition-delay: 100ms !important;
+}

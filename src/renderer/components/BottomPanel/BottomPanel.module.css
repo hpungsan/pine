@@ -1,0 +1,141 @@
+.bottomPanel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: var(--term-bg);
+}
+
+/* ── Tab Bar ── */
+
+.bottomTabBar {
+  display: flex;
+  align-items: stretch;
+  height: var(--bottom-tab-height);
+  background: var(--surface-0);
+  border-top: 1px solid var(--border-subtle);
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex-shrink: 0;
+}
+
+.bottomTabBar::-webkit-scrollbar {
+  height: 0;
+}
+
+.tabList {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+/* ── Tab ── */
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-5);
+  min-width: 70px;
+  max-width: 150px;
+  cursor: pointer;
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+  border-right: 1px solid var(--border-subtle);
+  position: relative;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.tab:hover {
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.tab.active {
+  color: var(--text-primary);
+  background: var(--surface-1);
+}
+
+.tab.active::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--accent-primary);
+}
+
+/* ── Tab Title ── */
+
+.tabTitle {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+/* ── Close Button ── */
+
+.closeButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: none;
+  color: var(--text-tertiary);
+  font-size: 9px;
+  cursor: pointer;
+  opacity: 0;
+  transition: all var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.tab:hover .closeButton,
+.tab.active .closeButton {
+  opacity: 1;
+}
+
+.closeButton:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+}
+
+/* ── Add Button ── */
+
+.addButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--bottom-tab-height);
+  cursor: pointer;
+  color: var(--text-tertiary);
+  font-size: var(--text-sm);
+  border: none;
+  background: none;
+  transition: color var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.addButton:hover {
+  color: var(--text-primary);
+}
+
+/* ── Spacer ── */
+
+.spacer {
+  flex: 1;
+}
+
+/* ── Terminal Area ── */
+
+.terminalArea {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
