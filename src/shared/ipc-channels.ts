@@ -14,6 +14,18 @@ export const IPC = {
   STATE_SAVE_SYNC: 'state:save-sync',
   STATE_LOAD: 'state:load',
 
+  // Git
+  GIT_IS_REPO: 'git:is-repo',
+  GIT_GET_ROOT: 'git:get-root',
+  GIT_GET_BRANCH: 'git:get-branch',
+  GIT_GET_REMOTE: 'git:get-remote',
+
+  // Per-project persistence
+  PROJECT_SAVE: 'project:save',
+  PROJECT_SAVE_SYNC: 'project:save-sync',
+  PROJECT_LOAD: 'project:load',
+  PROJECT_DELETE: 'project:delete',
+
   // App operations
   APP_SELECT_DIRECTORY: 'app:select-directory',
 

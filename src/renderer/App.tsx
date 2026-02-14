@@ -10,7 +10,8 @@ import { useShortcuts } from './hooks/useShortcuts'
 import styles from './App.module.css'
 
 export function App() {
-  const groups = useAppStore((s) => s.groups)
+  const workspaces = useAppStore((s) => s.workspaces)
+  const activeProjectId = useAppStore((s) => s.activeProjectId)
   const activeAgentId = useAppStore((s) => s.activeAgentId)
   const settingsOpen = useAppStore((s) => s.settingsOpen)
   const bottomPanelOpen = useAppStore((s) => s.bottomPanelOpen)
@@ -18,7 +19,7 @@ export function App() {
 
   useShortcuts()
 
-  const allAgents = groups.flatMap((g) => g.agents)
+  const allAgents = workspaces.flatMap((ws) => ws.agents)
   const agentsWithPty = allAgents.filter((a) => a.ptyId)
   const hasAgents = allAgents.length > 0
 
@@ -43,11 +44,20 @@ export function App() {
 
                 {settingsOpen && <SettingsPanel />}
 
-                {!settingsOpen && !hasAgents && (
+                {!settingsOpen && !activeProjectId && (
                   <div className={styles.welcome}>
                     <div className={styles.welcomeTitle}>pine</div>
                     <div className={styles.welcomeHint}>
-                      Create a group, then add an agent to start a Claude Code session.
+                      Open a project to get started.
+                    </div>
+                  </div>
+                )}
+
+                {!settingsOpen && activeProjectId && !hasAgents && (
+                  <div className={styles.welcome}>
+                    <div className={styles.welcomeTitle}>pine</div>
+                    <div className={styles.welcomeHint}>
+                      Add an agent to start a Claude Code session.
                     </div>
                   </div>
                 )}

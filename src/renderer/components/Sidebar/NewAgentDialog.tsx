@@ -3,24 +3,17 @@ import styles from './NewAgentDialog.module.css'
 
 interface Props {
   defaultName: string
-  defaultCwd: string
-  onConfirm: (name: string, cwd: string) => void
+  onConfirm: (name: string) => void
   onCancel: () => void
 }
 
-export function NewAgentDialog({ defaultName, defaultCwd, onConfirm, onCancel }: Props) {
+export function NewAgentDialog({ defaultName, onConfirm, onCancel }: Props) {
   const [name, setName] = useState(defaultName)
-  const [cwd, setCwd] = useState(defaultCwd)
-
-  const handleBrowse = useCallback(async () => {
-    const dir = await window.api.app.selectDirectory()
-    if (dir) setCwd(dir)
-  }, [])
 
   const handleSubmit = useCallback(() => {
     const trimmed = name.trim()
-    if (trimmed && cwd) onConfirm(trimmed, cwd)
-  }, [name, cwd, onConfirm])
+    if (trimmed) onConfirm(trimmed)
+  }, [name, onConfirm])
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -43,12 +36,6 @@ export function NewAgentDialog({ defaultName, defaultCwd, onConfirm, onCancel }:
           onChange={(e) => setName(e.target.value)}
           autoFocus
         />
-
-        <label className={styles.label}>Working Directory</label>
-        <div className={styles.cwdRow}>
-          <span className={styles.cwdPath}>{cwd || 'Select...'}</span>
-          <button className={styles.browseBtn} onClick={handleBrowse}>Browse</button>
-        </div>
 
         <div className={styles.actions}>
           <button className={styles.cancelBtn} onClick={onCancel}>Cancel</button>

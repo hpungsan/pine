@@ -1,33 +1,50 @@
+// Global index entry (stored in state.json)
+export interface ProjectMeta {
+  id: string
+  name: string
+  path: string
+}
+
+// Replaces Group
+export interface Workspace {
+  id: string
+  name: string
+  type: 'base' | 'worktree'
+  branch: string
+  path: string
+  collapsed: boolean
+  agents: Agent[]
+}
+
 export interface Agent {
   id: string
   name: string
   sessionId: string
-  cwd: string
+  cwd: string | null
   status: 'alive' | 'dead'
   ptyId: string | null
   createdAt: number
   lastActiveAt: number
 }
 
-export interface Group {
+// Global persisted state (state.json)
+export interface GlobalPersistedState {
+  activeProjectId: string | null
+  projects: ProjectMeta[]
+  theme: 'light' | 'dark'
+  fontSize: number
+}
+
+// Per-project persisted state (projects/<id>.json)
+export interface ProjectPersistedState {
   id: string
   name: string
-  collapsed: boolean
-  agents: Agent[]
-}
-
-export interface Workspace {
-  groups: Group[]
+  path: string
+  remote: string | null
   activeAgentId: string | null
-}
-
-export interface PersistedState {
-  groups: Array<Omit<Group, 'agents'> & {
+  workspaces: Array<Omit<Workspace, 'agents'> & {
     agents: Array<Omit<Agent, 'ptyId'> & { status: 'dead' }>
   }>
-  activeAgentId: string | null
-  theme?: 'light' | 'dark'
-  fontSize?: number
 }
 
 export interface BottomShell {
@@ -44,35 +61,49 @@ export interface ConfirmDialogState {
   onConfirm: () => void
 }
 
-export interface AppState extends Workspace {
-  // Theme
+export interface AppState {
+  // Global settings
   theme: 'light' | 'dark'
-  setTheme: (theme: 'light' | 'dark') => void
-
-  // Font
   fontSize: number
+  settingsOpen: boolean
+  confirmDialog: ConfirmDialogState | null
+
+  // Project management
+  projects: ProjectMeta[]
+  activeProjectId: string | null
+
+  // Active project data (loaded from per-project file)
+  projectName: string | null
+  projectPath: string | null
+  projectRemote: string | null
+  workspaces: Workspace[]
+  activeAgentId: string | null
+
+  // Theme/font/settings/dialog actions
+  setTheme: (theme: 'light' | 'dark') => void
   setFontSize: (size: number) => void
   zoomIn: () => void
   zoomOut: () => void
   zoomReset: () => void
-
-  // Settings
-  settingsOpen: boolean
   toggleSettings: () => void
-
-  // Dialogs
-  confirmDialog: ConfirmDialogState | null
   showConfirmDialog: (state: ConfirmDialogState) => void
   dismissConfirmDialog: () => void
 
-  // Group actions
-  addGroup: (name: string) => void
-  removeGroup: (groupId: string) => void
-  renameGroup: (groupId: string, name: string) => void
-  toggleGroupCollapsed: (groupId: string) => void
+  // Project actions
+  openProject: (dirPath: string) => Promise<void>
+  switchProject: (projectId: string) => Promise<void>
+  removeProject: (projectId: string) => void
+  renameProject: (projectId: string, name: string) => void
+  refreshProjectGit: () => Promise<void>
+
+  // Workspace actions (replaces group actions)
+  addWorkspace: (name: string) => Promise<void>
+  removeWorkspace: (workspaceId: string) => void
+  renameWorkspace: (workspaceId: string, name: string) => void
+  toggleWorkspaceCollapsed: (workspaceId: string) => void
 
   // Agent actions
-  addAgent: (groupId: string, name: string, cwd: string) => Promise<void>
+  addAgent: (workspaceId: string, name: string, cwd?: string) => Promise<void>
   removeAgent: (agentId: string) => void
   renameAgent: (agentId: string, name: string) => void
   resumeAgent: (agentId: string) => Promise<void>

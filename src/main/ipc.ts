@@ -1,13 +1,16 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { homedir } from 'os'
-import { mkdir, writeFile, readFile, rename } from 'fs/promises'
+import { mkdir, writeFile, readFile, rename, unlink } from 'fs/promises'
 import { mkdirSync, writeFileSync } from 'fs'
 import { IPC } from '../shared/ipc-channels'
 import { PtyManager } from './pty-manager'
+import { GitService } from './git-service'
 
 const ptyManager = new PtyManager()
+const gitService = new GitService()
 const STATE_DIR = join(homedir(), '.pine')
+const PROJECTS_DIR = join(STATE_DIR, 'projects')
 const STATE_FILE = join(STATE_DIR, 'state.json')
 const STATE_TMP = join(STATE_DIR, 'state.json.tmp')
 
@@ -68,6 +71,62 @@ export function registerIpcHandlers(): void {
       return JSON.parse(raw)
     } catch {
       return null
+    }
+  })
+
+  // ── Git handlers ──
+  ipcMain.handle(IPC.GIT_IS_REPO, async (_e, cwd: string) => {
+    return gitService.isRepo(cwd)
+  })
+
+  ipcMain.handle(IPC.GIT_GET_ROOT, async (_e, cwd: string) => {
+    return gitService.getRoot(cwd)
+  })
+
+  ipcMain.handle(IPC.GIT_GET_BRANCH, async (_e, cwd: string) => {
+    return gitService.getCurrentBranch(cwd)
+  })
+
+  ipcMain.handle(IPC.GIT_GET_REMOTE, async (_e, cwd: string) => {
+    return gitService.getRemoteUrl(cwd)
+  })
+
+  // ── Per-project persistence ──
+  ipcMain.handle(IPC.PROJECT_SAVE, async (_e, id: string, data: unknown) => {
+    await mkdir(PROJECTS_DIR, { recursive: true })
+    const file = join(PROJECTS_DIR, `${id}.json`)
+    const tmp = join(PROJECTS_DIR, `${id}.json.tmp`)
+    await writeFile(tmp, JSON.stringify(data, null, 2), 'utf-8')
+    await rename(tmp, file)
+  })
+
+  ipcMain.on(IPC.PROJECT_SAVE_SYNC, (event, id: string, data: unknown) => {
+    try {
+      mkdirSync(PROJECTS_DIR, { recursive: true })
+      const file = join(PROJECTS_DIR, `${id}.json`)
+      writeFileSync(file, JSON.stringify(data, null, 2), 'utf-8')
+      event.returnValue = true
+    } catch {
+      event.returnValue = false
+    }
+  })
+
+  ipcMain.handle(IPC.PROJECT_LOAD, async (_e, id: string) => {
+    try {
+      const file = join(PROJECTS_DIR, `${id}.json`)
+      const raw = await readFile(file, 'utf-8')
+      return JSON.parse(raw)
+    } catch {
+      return null
+    }
+  })
+
+  ipcMain.handle(IPC.PROJECT_DELETE, async (_e, id: string) => {
+    try {
+      const file = join(PROJECTS_DIR, `${id}.json`)
+      await unlink(file)
+    } catch {
+      // File may not exist, that's fine
     }
   })
 

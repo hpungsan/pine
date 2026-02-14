@@ -1,16 +1,22 @@
-import { useState, useRef, useCallback } from 'react'
+import { useState, useCallback } from 'react'
 import { useAppStore } from '../../store/app-store'
 import { NewAgentDialog } from './NewAgentDialog'
+import { NewWorkspaceDialog } from './NewWorkspaceDialog'
 import { ConfirmDialog } from './ConfirmDialog'
 import styles from './Sidebar.module.css'
 
 export function Sidebar() {
-  const groups = useAppStore((s) => s.groups)
+  const projects = useAppStore((s) => s.projects)
+  const activeProjectId = useAppStore((s) => s.activeProjectId)
+  const projectName = useAppStore((s) => s.projectName)
+  const workspaces = useAppStore((s) => s.workspaces)
   const activeAgentId = useAppStore((s) => s.activeAgentId)
-  const addGroup = useAppStore((s) => s.addGroup)
-  const removeGroup = useAppStore((s) => s.removeGroup)
-  const renameGroup = useAppStore((s) => s.renameGroup)
-  const toggleGroupCollapsed = useAppStore((s) => s.toggleGroupCollapsed)
+  const openProject = useAppStore((s) => s.openProject)
+  const switchProject = useAppStore((s) => s.switchProject)
+  const removeProject = useAppStore((s) => s.removeProject)
+  const removeWorkspace = useAppStore((s) => s.removeWorkspace)
+  const renameWorkspace = useAppStore((s) => s.renameWorkspace)
+  const toggleWorkspaceCollapsed = useAppStore((s) => s.toggleWorkspaceCollapsed)
   const addAgent = useAppStore((s) => s.addAgent)
   const removeAgent = useAppStore((s) => s.removeAgent)
   const renameAgent = useAppStore((s) => s.renameAgent)
@@ -24,8 +30,16 @@ export function Sidebar() {
   const toggleSettings = useAppStore((s) => s.toggleSettings)
 
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [newAgentGroupId, setNewAgentGroupId] = useState<string | null>(null)
-  const editRef = useRef<string>('')
+  const [newAgentWorkspaceId, setNewAgentWorkspaceId] = useState<string | null>(null)
+  const [showNewWorkspace, setShowNewWorkspace] = useState(false)
+  const [projectDropdownOpen, setProjectDropdownOpen] = useState(false)
+  const [expandedBranchId, setExpandedBranchId] = useState<string | null>(null)
+
+  const handleOpenProject = useCallback(async () => {
+    setProjectDropdownOpen(false)
+    const dir = await window.api.app.selectDirectory()
+    if (dir) await openProject(dir)
+  }, [openProject])
 
   const handleAgentClick = useCallback((agentId: string, status: 'alive' | 'dead') => {
     if (status === 'dead') {
@@ -49,49 +63,125 @@ export function Sidebar() {
     })
   }, [removeAgent, showConfirmDialog, dismissConfirmDialog])
 
-  const handleDeleteGroup = useCallback((e: React.MouseEvent, groupId: string, groupName: string, agentCount: number) => {
+  const handleDeleteWorkspace = useCallback((e: React.MouseEvent, workspaceId: string, workspaceName: string, agentCount: number) => {
     e.stopPropagation()
     if (e.shiftKey) {
-      removeGroup(groupId)
+      removeWorkspace(workspaceId)
       return
     }
     showConfirmDialog({
-      title: 'Delete Group',
-      message: `Delete group "${groupName}"${agentCount > 0 ? ` and its ${agentCount} agent${agentCount > 1 ? 's' : ''}` : ''}?`,
+      title: 'Delete Workspace',
+      message: `Delete workspace "${workspaceName}"${agentCount > 0 ? ` and its ${agentCount} agent${agentCount > 1 ? 's' : ''}` : ''}?`,
       confirmLabel: 'Delete',
       destructive: true,
-      onConfirm: () => { removeGroup(groupId); dismissConfirmDialog() },
+      onConfirm: () => { removeWorkspace(workspaceId); dismissConfirmDialog() },
     })
-  }, [removeGroup, showConfirmDialog, dismissConfirmDialog])
+  }, [removeWorkspace, showConfirmDialog, dismissConfirmDialog])
 
-  const agentCount = groups.reduce((sum, g) => sum + g.agents.length, 0)
+  const handleRemoveProject = useCallback((e: React.MouseEvent, projectId: string, name: string) => {
+    e.stopPropagation()
+    setProjectDropdownOpen(false)
+    showConfirmDialog({
+      title: 'Remove Project',
+      message: `Remove project "${name}" from Pine? This does not delete any files on disk.`,
+      confirmLabel: 'Remove',
+      destructive: true,
+      onConfirm: () => { removeProject(projectId); dismissConfirmDialog() },
+    })
+  }, [removeProject, showConfirmDialog, dismissConfirmDialog])
+
+  const agentCount = workspaces.reduce((sum, w) => sum + w.agents.length, 0)
   const defaultAgentName = `Agent ${agentCount + 1}`
-  const homeDir = window.api.app.getHomeDir()
 
   return (
     <div className={styles.sidebar}>
-      <div className={styles.titleArea} />
+      {/* Project selector header */}
+      <div className={styles.titleArea}>
+        <div className={styles.titleDragRegion} />
+        <div className={styles.projectSelector}>
+          <div className={styles.projectBar}>
+            <span className={styles.projectName}>
+              {projectName ?? 'No project'}
+            </span>
+            <button
+              className={styles.dropdownTrigger}
+              onClick={() => setProjectDropdownOpen(!projectDropdownOpen)}
+              title="Switch project"
+            >
+              &#9662;
+            </button>
+          </div>
+          {projectDropdownOpen && (
+            <>
+              <div className={styles.dropdownBackdrop} onClick={() => setProjectDropdownOpen(false)} />
+              <div className={styles.dropdown}>
+                {projects.map((p) => (
+                  <div
+                    key={p.id}
+                    className={`${styles.dropdownItem} ${p.id === activeProjectId ? styles.dropdownItemActive : ''}`}
+                    onClick={() => { switchProject(p.id); setProjectDropdownOpen(false) }}
+                  >
+                    <span className={styles.dropdownItemName}>{p.name}</span>
+                    <button
+                      className={styles.dropdownItemDelete}
+                      onClick={(e) => handleRemoveProject(e, p.id, p.name)}
+                      title="Remove project"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+                <button className={styles.dropdownAction} onClick={handleOpenProject}>
+                  Open Project...
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
 
-      <div className={styles.groupList}>
-        {groups.length === 0 && (
+      <div className={styles.workspaceList}>
+        {!activeProjectId && (
           <div className={styles.emptyState}>
-            No groups yet. Create one to get started.
+            <div className={styles.emptyTitle}>Open a project</div>
+            <div className={styles.emptyHint}>Select a directory to get started.</div>
+            <button className={styles.openProjectBtn} onClick={handleOpenProject}>
+              Open Project
+            </button>
           </div>
         )}
 
-        {groups.map((group) => (
-          <div key={group.id} className={styles.groupSection}>
+        {activeProjectId && workspaces.length === 0 && (
+          <div className={styles.emptyState}>
+            No workspaces yet. Create one to get started.
+          </div>
+        )}
+
+        {workspaces.map((workspace) => (
+          <div key={workspace.id} className={styles.workspaceSection}>
             <div
-              className={styles.groupHeader}
-              onClick={() => toggleGroupCollapsed(group.id)}
+              className={styles.workspaceHeader}
+              onClick={() => toggleWorkspaceCollapsed(workspace.id)}
             >
-              <span className={`${styles.chevron} ${!group.collapsed ? styles.chevronOpen : ''}`}>
-                ▶
+              <span className={`${styles.chevron} ${!workspace.collapsed ? styles.chevronOpen : ''}`}>
+                &#9654;
               </span>
-              {editingId === group.id ? (
+              {workspace.branch && (
+                <span
+                  className={`${styles.branchIcon} ${expandedBranchId === workspace.id ? styles.branchIconActive : ''}`}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setExpandedBranchId(expandedBranchId === workspace.id ? null : workspace.id)
+                  }}
+                  title={workspace.branch}
+                >
+                  &#9095;
+                </span>
+              )}
+              {editingId === workspace.id ? (
                 <input
                   className={styles.editInput}
-                  defaultValue={group.name}
+                  defaultValue={workspace.name}
                   autoFocus
                   ref={(el) => { if (el) el.select() }}
                   onClick={(e) => e.stopPropagation()}
@@ -101,34 +191,40 @@ export function Sidebar() {
                   }}
                   onBlur={(e) => {
                     const val = e.currentTarget.value.trim()
-                    if (val && val !== group.name) renameGroup(group.id, val)
+                    if (val && val !== workspace.name) renameWorkspace(workspace.id, val)
                     setEditingId(null)
                   }}
                 />
               ) : (
                 <span
-                  className={styles.groupName}
-                  onDoubleClick={(e) => { e.stopPropagation(); setEditingId(group.id) }}
+                  className={styles.workspaceName}
+                  title={workspace.branch ? `${workspace.name} (${workspace.branch})` : workspace.name}
+                  onDoubleClick={(e) => { e.stopPropagation(); setEditingId(workspace.id) }}
                 >
-                  {group.name}
+                  {workspace.name}
                 </span>
               )}
               <button
                 className={styles.deleteBtn}
-                onClick={(e) => handleDeleteGroup(e, group.id, group.name, group.agents.length)}
-                title="Delete group"
+                onClick={(e) => handleDeleteWorkspace(e, workspace.id, workspace.name, workspace.agents.length)}
+                title="Delete workspace"
               >
-                ✕
+                &#10005;
               </button>
             </div>
+            {expandedBranchId === workspace.id && workspace.branch && (
+              <div className={styles.branchRow}>
+                <span className={styles.branchName}>{workspace.branch}</span>
+              </div>
+            )}
 
-            {!group.collapsed && (
+            {!workspace.collapsed && (
               <div className={styles.agentList}>
-                {group.agents.length === 0 && (
+                {workspace.agents.length === 0 && (
                   <div className={styles.emptyHint}>No agents yet</div>
                 )}
 
-                {group.agents.map((agent) => (
+                {workspace.agents.map((agent) => (
                   <div
                     key={agent.id}
                     className={`${styles.agentItem} ${agent.id === activeAgentId ? styles.active : ''}`}
@@ -165,14 +261,14 @@ export function Sidebar() {
                       onClick={(e) => handleDeleteAgent(e, agent.id, agent.name)}
                       title="Delete agent"
                     >
-                      ✕
+                      &#10005;
                     </button>
                   </div>
                 ))}
 
                 <button
                   className={styles.addBtn}
-                  onClick={() => setNewAgentGroupId(group.id)}
+                  onClick={() => setNewAgentWorkspaceId(workspace.id)}
                 >
                   <span className={styles.addIcon}>+</span>
                   New agent
@@ -184,13 +280,15 @@ export function Sidebar() {
       </div>
 
       <div className={styles.bottomActions}>
-        <button
-          className={styles.addBtn}
-          onClick={() => addGroup(`Group ${groups.length + 1}`)}
-        >
-          <span className={styles.addIcon}>+</span>
-          New group
-        </button>
+        {activeProjectId && (
+          <button
+            className={styles.addBtn}
+            onClick={() => setShowNewWorkspace(true)}
+          >
+            <span className={styles.addIcon}>+</span>
+            New workspace
+          </button>
+        )}
         <button
           className={`${styles.addBtn} ${settingsOpen ? styles.settingsActive : ''}`}
           onClick={toggleSettings}
@@ -200,15 +298,25 @@ export function Sidebar() {
         </button>
       </div>
 
-      {newAgentGroupId && (
+      {newAgentWorkspaceId && (
         <NewAgentDialog
           defaultName={defaultAgentName}
-          defaultCwd={homeDir}
-          onConfirm={(name, cwd) => {
-            addAgent(newAgentGroupId, name, cwd)
-            setNewAgentGroupId(null)
+          onConfirm={(name) => {
+            addAgent(newAgentWorkspaceId, name)
+            setNewAgentWorkspaceId(null)
           }}
-          onCancel={() => setNewAgentGroupId(null)}
+          onCancel={() => setNewAgentWorkspaceId(null)}
+        />
+      )}
+
+      {showNewWorkspace && (
+        <NewWorkspaceDialog
+          defaultName={`Workspace ${workspaces.length + 1}`}
+          onConfirm={(name) => {
+            useAppStore.getState().addWorkspace(name)
+            setShowNewWorkspace(false)
+          }}
+          onCancel={() => setShowNewWorkspace(false)}
         />
       )}
 

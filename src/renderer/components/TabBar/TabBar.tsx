@@ -3,14 +3,14 @@ import { useAppStore } from '../../store/app-store'
 import styles from './TabBar.module.css'
 
 export function TabBar() {
-  const groups = useAppStore((s) => s.groups)
+  const workspaces = useAppStore((s) => s.workspaces)
   const activeAgentId = useAppStore((s) => s.activeAgentId)
   const settingsOpen = useAppStore((s) => s.settingsOpen)
   const setActiveAgent = useAppStore((s) => s.setActiveAgent)
   const toggleSettings = useAppStore((s) => s.toggleSettings)
   const closeTab = useAppStore((s) => s.closeTab)
 
-  const aliveAgents = groups.flatMap((g) => g.agents).filter((a) => a.ptyId)
+  const aliveAgents = workspaces.flatMap((ws) => ws.agents).filter((a) => a.ptyId)
 
   const handleClose = useCallback(
     (e: React.MouseEvent, agentId: string) => {
