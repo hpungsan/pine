@@ -1,45 +1,191 @@
 import { useState, useRef, useEffect } from 'react'
+import type { SessionInfo } from '../../store/types'
 import styles from './NewAgentDialog.module.css'
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function timeAgo(ms: number): string {
+  const sec = Math.floor((Date.now() - ms) / 1000)
+  if (sec < 60) return 'just now'
+  const min = Math.floor(sec / 60)
+  if (min < 60) return `${min}m ago`
+  const hr = Math.floor(min / 60)
+  if (hr < 24) return `${hr}h ago`
+  const days = Math.floor(hr / 24)
+  return `${days}d ago`
+}
 
 interface Props {
   defaultName: string
+  workspacePath: string
+  existingSessionIds: Set<string>
   onConfirm: (name: string) => void
+  onImport: (name: string, sessionId: string) => void
   onCancel: () => void
 }
 
-export function NewAgentDialog({ defaultName, onConfirm, onCancel }: Props) {
+type Mode = 'create' | 'import'
+
+export function NewAgentDialog({ defaultName, workspacePath, existingSessionIds, onConfirm, onImport, onCancel }: Props) {
+  const [mode, setMode] = useState<Mode>('create')
   const [name, setName] = useState(defaultName)
+  const [sessionId, setSessionId] = useState('')
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null)
+  const [sessions, setSessions] = useState<SessionInfo[]>([])
+  const [loading, setLoading] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+
   const nameRef = useRef(name)
   nameRef.current = name
+  const modeRef = useRef(mode)
+  modeRef.current = mode
+  const sessionIdRef = useRef(sessionId)
+  sessionIdRef.current = sessionId
+  const selectedRef = useRef(selectedSessionId)
+  selectedRef.current = selectedSessionId
+
+  const isValidUUID = UUID_RE.test(sessionId)
+  const isDuplicate = isValidUUID && existingSessionIds.has(sessionId)
+  const activeSessionId = sessionId.length > 0 ? (isValidUUID && !isDuplicate ? sessionId : null) : selectedSessionId
+  const canImport = activeSessionId !== null && name.trim().length > 0
+
+  // Load sessions when switching to import tab
+  useEffect(() => {
+    if (mode !== 'import' || loaded) return
+    setLoading(true)
+    window.api.app.listClaudeSessions(workspacePath).then((results) => {
+      setSessions(results)
+      setLoading(false)
+      setLoaded(true)
+    })
+  }, [mode, loaded, workspacePath, existingSessionIds])
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCancel()
       if (e.key === 'Enter') {
         const trimmed = nameRef.current.trim()
-        if (trimmed) onConfirm(trimmed)
+        if (modeRef.current === 'create') {
+          if (trimmed) onConfirm(trimmed)
+        } else {
+          const pastedId = sessionIdRef.current
+          const pastedValid = UUID_RE.test(pastedId) && !existingSessionIds.has(pastedId)
+          const sid = pastedId.length > 0 ? (pastedValid ? pastedId : null) : selectedRef.current
+          if (trimmed && sid) onImport(trimmed, sid)
+        }
       }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [onConfirm, onCancel])
+  }, [onConfirm, onImport, onCancel, existingSessionIds])
+
+  const handleSelectSession = (s: SessionInfo) => {
+    if (existingSessionIds.has(s.sessionId)) return
+    setSelectedSessionId(s.sessionId)
+    setSessionId('')
+    const autoName = s.firstMessage
+      ? s.firstMessage.slice(0, 40)
+      : `Imported ${s.sessionId.slice(0, 8)}`
+    setName(autoName)
+  }
 
   return (
     <div className={styles.overlay} onClick={onCancel}>
       <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
         <div className={styles.title}>New Agent</div>
 
+        <div className={styles.modeTabs}>
+          <button
+            className={`${styles.modeTab} ${mode === 'create' ? styles.modeTabActive : ''}`}
+            onClick={() => setMode('create')}
+          >
+            Create
+          </button>
+          <button
+            className={`${styles.modeTab} ${mode === 'import' ? styles.modeTabActive : ''}`}
+            onClick={() => setMode('import')}
+          >
+            Import
+          </button>
+        </div>
+
         <label className={styles.label}>Name</label>
         <input
           className={styles.input}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          autoFocus
+          autoFocus={mode === 'create'}
         />
+
+        {mode === 'import' && (
+          <>
+            <label className={styles.label}>Session ID</label>
+            <input
+              className={`${styles.input} ${styles.pasteInput} ${sessionId.length > 0 ? (isDuplicate ? styles.pasteInvalid : isValidUUID ? styles.pasteValid : styles.pasteInvalid) : ''}`}
+              value={sessionId}
+              onChange={(e) => { setSessionId(e.target.value.trim()); setSelectedSessionId(null) }}
+              placeholder="Paste UUID..."
+              autoFocus
+            />
+            {isDuplicate && (
+              <span className={styles.helperText}>Already imported</span>
+            )}
+            {sessionId.length > 0 && !isValidUUID && (
+              <span className={styles.helperText}>Invalid UUID format</span>
+            )}
+
+            <label className={styles.label}>Sessions</label>
+            {loading && <span className={styles.loadingText}>Loading sessions...</span>}
+            {!loading && loaded && sessions.length === 0 && (
+              <span className={styles.emptyText}>No sessions found</span>
+            )}
+            {!loading && sessions.length > 0 && (
+              <div className={styles.sessionList}>
+                {sessions.map((s) => {
+                  const imported = existingSessionIds.has(s.sessionId)
+                  return (
+                    <div
+                      key={s.sessionId}
+                      className={`${styles.sessionItem} ${imported ? styles.sessionItemImported : ''} ${selectedSessionId === s.sessionId && sessionId.length === 0 ? styles.sessionItemSelected : ''}`}
+                      onClick={() => handleSelectSession(s)}
+                    >
+                      <div className={styles.sessionMeta}>
+                        <span className={styles.sessionId}>{s.sessionId.slice(0, 8)}</span>
+                        {imported
+                          ? <span className={styles.sessionBadge}>in workspace</span>
+                          : <span className={styles.sessionTime}>{timeAgo(s.lastModified)}</span>
+                        }
+                      </div>
+                      <div className={styles.sessionPreview}>
+                        {s.firstMessage || '(no messages)'}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </>
+        )}
 
         <div className={styles.actions}>
           <button className={styles.cancelBtn} onClick={onCancel}>Cancel</button>
-          <button className={styles.confirmBtn} onClick={() => { const t = name.trim(); if (t) onConfirm(t) }}>Create</button>
+          {mode === 'create' ? (
+            <button
+              className={styles.confirmBtn}
+              onClick={() => { const t = name.trim(); if (t) onConfirm(t) }}
+              disabled={!name.trim()}
+            >
+              Create
+            </button>
+          ) : (
+            <button
+              className={styles.confirmBtn}
+              onClick={() => { if (canImport && activeSessionId) onImport(name.trim(), activeSessionId) }}
+              disabled={!canImport}
+            >
+              Import
+            </button>
+          )}
         </div>
       </div>
     </div>

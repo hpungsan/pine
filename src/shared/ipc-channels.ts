@@ -28,6 +28,7 @@ export const IPC = {
   // App operations
   APP_SELECT_DIRECTORY: 'app:select-directory',
   APP_CLAUDE_SESSION_EXISTS: 'app:claude-session-exists',
+  APP_LIST_CLAUDE_SESSIONS: 'app:list-claude-sessions',
 
   // Menu actions
   MENU_TOGGLE_TERMINAL: 'menu:toggle-terminal',

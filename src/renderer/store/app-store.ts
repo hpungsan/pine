@@ -625,6 +625,31 @@ export const useAppStore = create<AppState>((set, get) => ({
     debouncedSave()
   },
 
+  importAgent: (workspaceId, name, sessionId) => {
+    const state = get()
+    const ws = state.workspaces.find((w) => w.id === workspaceId)
+    if (!ws) return
+
+    const agentId = crypto.randomUUID()
+    const agent: Agent = {
+      id: agentId,
+      name,
+      sessionId,
+      cwd: null,
+      status: 'dead',
+      ptyId: null,
+      attached: true,
+      createdAt: Date.now(),
+      lastActiveAt: Date.now(),
+    }
+
+    const workspaces = state.workspaces.map((w) =>
+      w.id === workspaceId ? { ...w, agents: [...w.agents, agent] } : w
+    )
+    set({ workspaces, activeAgentId: agentId })
+    debouncedSave()
+  },
+
   stopAgent: (agentId) => {
     const state = get()
     const found = findAgent(state.workspaces, agentId)

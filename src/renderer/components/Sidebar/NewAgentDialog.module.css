@@ -109,3 +109,113 @@
   cursor: pointer;
 }
 .confirmBtn:hover { filter: brightness(1.1); }
+.confirmBtn:disabled { opacity: 0.5; cursor: default; filter: none; }
+
+.modeTabs {
+  display: flex;
+  gap: var(--space-1);
+  background: var(--surface-3);
+  border-radius: var(--radius-md);
+  padding: 2px;
+}
+
+.modeTab {
+  flex: 1;
+  padding: var(--space-2) var(--space-4);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-family: var(--font-ui);
+  cursor: pointer;
+}
+.modeTab:hover { color: var(--text-primary); }
+
+.modeTabActive {
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font-weight: var(--weight-medium);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+.pasteInput {
+  font-family: var(--font-mono);
+}
+
+.pasteValid { border-color: var(--accent-green); }
+.pasteInvalid { border-color: var(--accent-red); }
+
+.helperText {
+  font-size: var(--text-xs);
+  color: var(--accent-red);
+  margin-top: calc(-1 * var(--space-2));
+}
+
+.loadingText, .emptyText {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  text-align: center;
+  padding: var(--space-4) 0;
+}
+
+.sessionList {
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-3);
+}
+
+.sessionItem {
+  padding: var(--space-3) var(--space-4);
+  cursor: pointer;
+  border-bottom: 1px solid var(--border-default);
+}
+.sessionItem:last-child { border-bottom: none; }
+.sessionItem:hover { background: var(--accent-primary-dim); }
+
+.sessionItemSelected {
+  background: var(--accent-primary-dim);
+  outline: 1px solid var(--accent-primary);
+  outline-offset: -1px;
+}
+
+.sessionItemImported {
+  opacity: 0.35;
+  background: var(--accent-primary-dim);
+  cursor: default;
+}
+.sessionItemImported:hover { background: var(--accent-primary-dim); }
+
+.sessionBadge {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.sessionMeta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 2px;
+}
+
+.sessionId {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.sessionTime {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.sessionPreview {
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

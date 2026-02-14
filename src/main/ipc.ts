@@ -1,7 +1,7 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
 import { join, resolve } from 'path'
 import { homedir } from 'os'
-import { mkdir, writeFile, readFile, rename, unlink, access } from 'fs/promises'
+import { mkdir, writeFile, readFile, readdir, stat, open, rename, unlink, access } from 'fs/promises'
 import { mkdirSync, writeFileSync } from 'fs'
 import { IPC } from '../shared/ipc-channels'
 import { PtyManager } from './pty-manager'
@@ -141,6 +141,55 @@ export function registerIpcHandlers(): void {
     })
     if (result.canceled || result.filePaths.length === 0) return null
     return result.filePaths[0]
+  })
+
+  // List Claude Code session files for a project directory.
+  ipcMain.handle(IPC.APP_LIST_CLAUDE_SESSIONS, async (_e, projectPath: string) => {
+    const encoded = '-' + projectPath.split('/').filter(Boolean).join('-')
+    const dir = join(homedir(), '.claude', 'projects', encoded)
+    try {
+      const entries = await readdir(dir, { withFileTypes: true })
+      const results: Array<{ sessionId: string; lastModified: number; sizeBytes: number; firstMessage: string | null }> = []
+      for (const entry of entries) {
+        if (!entry.isFile()) continue
+        if (!entry.name.endsWith('.jsonl')) continue
+        const name = entry.name.slice(0, -6)
+        if (!UUID_RE.test(name)) continue
+        const filePath = join(dir, entry.name)
+        const fileStat = await stat(filePath)
+        let firstMessage: string | null = null
+        try {
+          const fh = await open(filePath, 'r')
+          try {
+            const buf = Buffer.alloc(8192)
+            const { bytesRead } = await fh.read(buf, 0, 8192, 0)
+            const chunk = buf.toString('utf-8', 0, bytesRead)
+            for (const line of chunk.split('\n')) {
+              if (!line.trim()) continue
+              try {
+                const obj = JSON.parse(line)
+                if (obj.type === 'user' && obj.message?.content) {
+                  const text = typeof obj.message.content === 'string'
+                    ? obj.message.content
+                    : Array.isArray(obj.message.content)
+                    ? obj.message.content.map((b: { text?: string }) => b.text ?? '').join('')
+                    : ''
+                  firstMessage = text.slice(0, 80)
+                  break
+                }
+              } catch { /* skip malformed lines */ }
+            }
+          } finally {
+            await fh.close()
+          }
+        } catch { /* skip unreadable files */ }
+        results.push({ sessionId: name, lastModified: fileStat.mtimeMs, sizeBytes: fileStat.size, firstMessage })
+      }
+      results.sort((a, b) => b.lastModified - a.lastModified)
+      return results
+    } catch {
+      return []
+    }
   })
 
   // Check if a Claude Code session file exists on disk.

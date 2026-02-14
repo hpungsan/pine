@@ -35,7 +35,9 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - Tied to a session ID (supports `claude --session-id <id>`)
 - User can name agents (display name, doesn't affect the session)
 - CWD defaults to workspace path (no per-agent override yet)
-- "New Agent" generates a UUID, spawns `claude --session-id <uuid>` — Pine owns the ID before the process starts
+- **New Agent** dialog has two modes: **Create** (generates a UUID, spawns `claude --session-id <uuid>`) and **Import** (paste a session ID or pick from a list of existing sessions on disk)
+- **Import mode** lists session files found in `~/.claude/projects/<encoded>/` for the workspace's project path. Each row shows truncated session ID, relative timestamp, and first user message preview. Sessions already in the workspace are shown dimmed with an "in workspace" badge. Users can also paste a UUID directly with live validation.
+- Imported agents are created as `status: 'dead'` with no PTY. Clicking them later triggers the normal resume flow (`--resume`)
 - Status: **alive** (process running) or **dead** (process exited)
 - Attached state: **attached** (visible in tab bar) or **detached** (running in background, no tab). `attached` is runtime-only, not persisted — all agents start as attached on load.
 - **Attached** agents appear in the tab bar. Closing a tab **detaches** the agent (hides tab, PTY keeps running) rather than killing it.
@@ -231,6 +233,7 @@ Project channels:
 App channels:
   app:select-directory        invoke  Open native directory picker
   app:claude-session-exists   invoke  Check if Claude session file exists on disk
+  app:list-claude-sessions    invoke  List session files for a project path (returns SessionInfo[])
 
 Menu channels (main → renderer):
   menu:toggle-terminal  event   Toggle bottom panel
@@ -275,9 +278,11 @@ Each method: try/catch → return null/'' on failure. No error dialogs from main
 ### Session Management
 
 - **New agent**: Pine generates UUID → spawns `claude --session-id <uuid>` → stores UUID in state
+- **Import agent**: Creates agent with user-provided session ID, `status: 'dead'`, no PTY spawn. On click, normal resume flow handles it. If the pasted UUID doesn't exist on disk, `claudeSessionExists` returns false → spawns with `--session-id` (fresh session).
 - **Resume agent**: checks if session file exists on disk (`~/.claude/projects/<encoded-path>/<sessionId>.jsonl`). If yes, spawns `claude --resume <sessionId>`. If no (agent was created but user never sent a message), spawns `claude --session-id <sessionId>` to start fresh.
   - **NOTE:** The encoded path (e.g., `-Users-foo-myproject`) is derived by mirroring Claude Code's internal project path encoding. This is a brittle coupling — if Claude Code changes its encoding scheme, the existence check silently returns false and falls back to `--session-id`, which then errors with "session ID already in use." See: https://github.com/anthropics/claude-code/issues/5524
   - The lookup uses `workspace.path` (= git root), not `agent.cwd`, because Claude Code resolves its project path to the git root regardless of launch CWD.
+- **Session listing**: `app:list-claude-sessions` reads `.jsonl` files from `~/.claude/projects/<encoded>/`, filters to UUID-named files (skips subdirectories/subagent sessions), reads first 8KB of each file to extract the first user message, returns results sorted by mtime desc. CC-specific knowledge is contained entirely in `ipc.ts`.
 - `--session-id` is for new sessions only (errors if session already exists). `--resume` loads an existing session.
 - No stdout parsing — Pine owns the session ID before the process starts
 

@@ -49,6 +49,13 @@ export interface ProjectPersistedState {
   }>
 }
 
+export interface SessionInfo {
+  sessionId: string
+  lastModified: number
+  sizeBytes: number
+  firstMessage: string | null
+}
+
 export interface BottomShell {
   id: string
   name: string
@@ -116,6 +123,7 @@ export interface AppState {
   detachAgent: (agentId: string) => void
   reattachAgent: (agentId: string) => void
   stopAgent: (agentId: string) => void
+  importAgent: (workspaceId: string, name: string, sessionId: string) => void
 
   // Bottom panel
   bottomPanelOpen: boolean

@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import { useAppStore } from '../../store/app-store'
 import { AgentMenu } from './AgentMenu'
 import { NewAgentDialog } from './NewAgentDialog'
@@ -24,6 +24,7 @@ export function Sidebar() {
   const resumeAgent = useAppStore((s) => s.resumeAgent)
   const reattachAgent = useAppStore((s) => s.reattachAgent)
   const stopAgent = useAppStore((s) => s.stopAgent)
+  const importAgent = useAppStore((s) => s.importAgent)
   const setActiveAgent = useAppStore((s) => s.setActiveAgent)
   const confirmDialog = useAppStore((s) => s.confirmDialog)
   const showConfirmDialog = useAppStore((s) => s.showConfirmDialog)
@@ -93,6 +94,11 @@ export function Sidebar() {
 
   const agentCount = workspaces.reduce((sum, w) => sum + w.agents.length, 0)
   const defaultAgentName = `Agent ${agentCount + 1}`
+
+  const existingSessionIds = useMemo(
+    () => new Set(workspaces.flatMap((ws) => ws.agents.map((a) => a.sessionId))),
+    [workspaces]
+  )
 
   return (
     <div className={styles.sidebar}>
@@ -309,8 +315,14 @@ export function Sidebar() {
       {newAgentWorkspaceId && (
         <NewAgentDialog
           defaultName={defaultAgentName}
+          workspacePath={workspaces.find((w) => w.id === newAgentWorkspaceId)?.path ?? ''}
+          existingSessionIds={existingSessionIds}
           onConfirm={(name) => {
             addAgent(newAgentWorkspaceId, name)
+            setNewAgentWorkspaceId(null)
+          }}
+          onImport={(name, sessionId) => {
+            importAgent(newAgentWorkspaceId, name, sessionId)
             setNewAgentWorkspaceId(null)
           }}
           onCancel={() => setNewAgentWorkspaceId(null)}
