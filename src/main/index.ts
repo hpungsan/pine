@@ -1,7 +1,8 @@
-import { app, BrowserWindow, Menu } from 'electron'
+import { app, BrowserWindow, Menu, ipcMain } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
 import { join } from 'path'
 import { registerIpcHandlers, getPtyManager } from './ipc'
+import { IPC } from '../shared/ipc-channels'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -75,6 +76,20 @@ app.whenReady().then(() => {
           ],
         }]
       : []),
+    {
+      label: 'Terminal',
+      submenu: [
+        {
+          label: 'Toggle Terminal',
+          accelerator: 'CmdOrCtrl+J',
+          click: () => mainWindow?.webContents.send(IPC.MENU_TOGGLE_TERMINAL),
+        },
+        {
+          label: 'New Terminal',
+          click: () => mainWindow?.webContents.send(IPC.MENU_NEW_TERMINAL),
+        },
+      ],
+    },
     {
       label: 'Window',
       submenu: [{ role: 'minimize' }, { role: 'zoom' }],

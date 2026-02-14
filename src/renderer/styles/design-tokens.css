@@ -80,6 +80,7 @@
   /* Layout */
   --titlebar-height: 38px;
   --tab-height: 38px;
+  --bottom-tab-height: 32px;
 }
 
 [data-theme="light"] {

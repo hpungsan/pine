@@ -32,6 +32,12 @@ export interface PersistedState {
   theme?: 'light' | 'dark'
 }
 
+export interface BottomShell {
+  id: string
+  name: string
+  ptyId: string
+}
+
 export interface ConfirmDialogState {
   title: string
   message: string
@@ -67,6 +73,15 @@ export interface AppState extends Workspace {
   resumeAgent: (agentId: string) => Promise<void>
   setActiveAgent: (agentId: string | null) => void
   closeTab: (agentId: string) => void
+
+  // Bottom panel
+  bottomPanelOpen: boolean
+  bottomShells: BottomShell[]
+  activeBottomShellId: string | null
+  toggleBottomPanel: () => void
+  addBottomShell: () => void
+  removeBottomShell: (shellId: string) => void
+  setActiveBottomShell: (shellId: string) => void
 
   // Persistence
   hydrateFromDisk: () => Promise<void>

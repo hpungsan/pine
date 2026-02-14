@@ -16,4 +16,8 @@ export const IPC = {
 
   // App operations
   APP_SELECT_DIRECTORY: 'app:select-directory',
+
+  // Menu actions
+  MENU_TOGGLE_TERMINAL: 'menu:toggle-terminal',
+  MENU_NEW_TERMINAL: 'menu:new-terminal',
 } as const

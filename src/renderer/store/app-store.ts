@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { AppState, Agent, Group, PersistedState } from './types'
+import type { AppState, Agent, Group, PersistedState, BottomShell } from './types'
 
 function findAgent(groups: Group[], agentId: string): { group: Group; agent: Agent } | null {
   for (const group of groups) {
@@ -49,7 +49,24 @@ window.addEventListener('beforeunload', () => {
     saveTimer = null
   }
   window.api.state.saveSync(getPersistedSlice())
+
+  // Kill bottom shell PTYs + unsub their exit listeners
+  const { bottomShells } = useAppStore.getState()
+  for (const shell of bottomShells) {
+    const unsub = exitUnsubs.get(shell.id)
+    if (unsub) { unsub(); exitUnsubs.delete(shell.id) }
+    window.api.pty.destroy(shell.ptyId)
+  }
 })
+
+function nextShellName(shells: BottomShell[]): string {
+  let max = 0
+  for (const s of shells) {
+    const m = s.name.match(/^Shell (\d+)$/)
+    if (m) max = Math.max(max, parseInt(m[1], 10))
+  }
+  return `Shell ${max + 1}`
+}
 
 async function spawnClaude(sessionId: string, cwd: string): Promise<string> {
   return window.api.pty.create(cwd, ['claude', '--session-id', sessionId])
@@ -84,6 +101,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   theme: 'dark',
   settingsOpen: false,
   confirmDialog: null,
+  bottomPanelOpen: false,
+  bottomShells: [],
+  activeBottomShellId: null,
 
   showConfirmDialog: (dialog) => set({ confirmDialog: dialog }),
   dismissConfirmDialog: () => set({ confirmDialog: null }),
@@ -264,6 +284,78 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     // Kill PTY — exit listener marks agent as dead
     window.api.pty.destroy(found.agent.ptyId)
+  },
+
+  // ── Bottom panel ──
+  toggleBottomPanel: () => {
+    const state = get()
+    if (state.bottomPanelOpen) {
+      set({ bottomPanelOpen: false })
+    } else {
+      if (state.bottomShells.length === 0) {
+        get().addBottomShell()
+      } else {
+        set({ bottomPanelOpen: true })
+      }
+    }
+  },
+
+  addBottomShell: async () => {
+    const homeDir = window.api.app.getHomeDir()
+    const ptyId = await window.api.pty.create(homeDir)
+    const shell: BottomShell = {
+      id: crypto.randomUUID(),
+      name: nextShellName(get().bottomShells),
+      ptyId,
+    }
+
+    // Auto-remove on natural exit (e.g., user types `exit`)
+    const unsub = window.api.pty.onExit(ptyId, () => {
+      exitUnsubs.delete(shell.id)
+      const s = get()
+      const remaining = s.bottomShells.filter((bs) => bs.id !== shell.id)
+      if (remaining.length === 0) {
+        set({ bottomShells: [], activeBottomShellId: null, bottomPanelOpen: false })
+      } else {
+        const activeId = s.activeBottomShellId === shell.id
+          ? remaining[remaining.length - 1].id
+          : s.activeBottomShellId
+        set({ bottomShells: remaining, activeBottomShellId: activeId })
+      }
+    })
+    exitUnsubs.set(shell.id, unsub)
+
+    set((state) => ({
+      bottomPanelOpen: true,
+      bottomShells: [...state.bottomShells, shell],
+      activeBottomShellId: shell.id,
+    }))
+  },
+
+  removeBottomShell: (shellId) => {
+    const state = get()
+    const shell = state.bottomShells.find((s) => s.id === shellId)
+    if (!shell) return
+
+    // Unsub exit listener before destroying so it doesn't double-fire
+    const unsub = exitUnsubs.get(shellId)
+    if (unsub) { unsub(); exitUnsubs.delete(shellId) }
+
+    window.api.pty.destroy(shell.ptyId)
+
+    const remaining = state.bottomShells.filter((s) => s.id !== shellId)
+    if (remaining.length === 0) {
+      set({ bottomShells: [], activeBottomShellId: null, bottomPanelOpen: false })
+    } else {
+      const activeId = state.activeBottomShellId === shellId
+        ? remaining[remaining.length - 1].id
+        : state.activeBottomShellId
+      set({ bottomShells: remaining, activeBottomShellId: activeId })
+    }
+  },
+
+  setActiveBottomShell: (shellId) => {
+    set({ activeBottomShellId: shellId })
   },
 
   // ── Persistence ──

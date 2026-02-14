@@ -44,6 +44,19 @@ const api = {
       ipcRenderer.invoke(IPC.APP_SELECT_DIRECTORY) as Promise<string | null>,
     getHomeDir: () => homedir(),
   },
+
+  menu: {
+    onToggleTerminal: (callback: () => void) => {
+      const listener = () => callback()
+      ipcRenderer.on(IPC.MENU_TOGGLE_TERMINAL, listener)
+      return () => { ipcRenderer.removeListener(IPC.MENU_TOGGLE_TERMINAL, listener) }
+    },
+    onNewTerminal: (callback: () => void) => {
+      const listener = () => callback()
+      ipcRenderer.on(IPC.MENU_NEW_TERMINAL, listener)
+      return () => { ipcRenderer.removeListener(IPC.MENU_NEW_TERMINAL, listener) }
+    },
+  },
 }
 
 contextBridge.exposeInMainWorld('api', api)

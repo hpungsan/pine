@@ -20,35 +20,66 @@ Pine is the workspace layer for this. A desktop app where you spawn, organize, a
 - Tracks working directory per agent
 - "New Agent" generates a UUID, spawns `claude --session-id <uuid>` — Pine owns the ID before the process starts
 - Status: **alive** (process running) or **dead** (process exited)
+- Active agents appear in a **tab bar** above the main terminal area, with close buttons
 
 ### Groups
 
-- Agents can be organized into collapsible groups
+- Agents can be organized into collapsible groups (toggle via sidebar)
 - Groups have user-defined names (e.g., "backend refactor", "frontend v2")
 - Drag-and-drop reordering within and across groups (Phase 2)
 
+### Bottom Panel (Utility Shells)
+
+- Togglable panel below the main terminal area for utility shell sessions (git, bun test, ls)
+- Toggle via `Cmd+J` or **Terminal** menu in the macOS menu bar
+- Each shell spawns the user's default `$SHELL` in `$HOME` — not a Claude Code session
+- Own mini tab bar for multiple shells, with "+" button to add more
+- Shells are **ephemeral** — not persisted across restarts
+- Closing the last shell closes the panel; reopening creates a fresh shell
+- Panel stays mounted when hidden (preserves scrollback on toggle)
+
+### Settings
+
+- **Theme:** Light/dark mode toggle, persisted across restarts
+- Settings accessible from sidebar gear icon, appears as a tab
+
 ### Session Persistence
 
-- App remembers all agents, groups, and session IDs across restarts
+- App remembers all agents, groups, session IDs, and theme across restarts
 - Reopening an agent resumes the Claude Code session via `--resume`
 - State stored as JSON at `~/.pine/state.json`
+- Bottom shells are NOT persisted (ephemeral)
 
 ### Layout
 
-- **Left sidebar:** Groups and agents, collapsible, click to switch
-- **Main area:** Terminal for the selected agent
-- **Visual indicators:** Process alive/dead per agent
+```
+┌──────────┬─[Agent 1]─[Agent 2]─[⚙]──────┐
+│          │                                │
+│ Sidebar  │   Claude Code session          │
+│          │                                │
+│          ├─[Shell 1]─[Shell 2]─[+]───────┤
+│          │ $ bun test                     │
+└──────────┴────────────────────────────────┘
+```
+
+- **Left sidebar:** Groups and agents, collapsible, click to switch. Settings gear icon.
+- **Tab bar:** Active agent tabs with close buttons, settings tab. Drag region for window movement.
+- **Main area:** Terminal for the selected agent (vertical Allotment split with bottom panel).
+- **Bottom panel:** Utility shell terminals, hidden by default.
+- **Visual indicators:** Process alive/dead per agent (green dot in sidebar and tab bar).
 
 ### Data Model
 
 ```
 Workspace
-  └── groups: Group[]
+  ├── groups: Group[]
+  └── activeAgentId: string | null
 
 Group
   ├── id: string
   ├── name: string
-  ├── order: number (explicit position for drag-and-drop persistence)
+  ├── order: number
+  ├── collapsed: boolean
   └── agents: Agent[]
 
 Agent
@@ -58,21 +89,36 @@ Agent
   ├── cwd: string (working directory)
   ├── status: "alive" | "dead"
   ├── order: number (position within group)
+  ├── pid: number | null (runtime only, not persisted)
+  ├── ptyId: string | null (runtime only, not persisted)
   ├── createdAt: number (epoch ms)
-  └── lastActiveAt: number (epoch ms, updated on process activity)
+  └── lastActiveAt: number (epoch ms)
+
+BottomShell (ephemeral, not persisted)
+  ├── id: string
+  ├── name: string ("Shell 1", "Shell 2", ...)
+  └── ptyId: string
+
+PersistedState (written to ~/.pine/state.json)
+  ├── groups: Group[] (agents written with status: "dead", no pid/ptyId)
+  ├── activeAgentId: string | null
+  └── theme: "light" | "dark"
 ```
 
 ### Process Lifecycle
 
-- Closing an agent tab kills its PTY process (SIGHUP → SIGKILL after timeout)
-- Quitting Pine sends SIGHUP to all live PTYs before exit
-- On launch, all agents are marked dead (no orphan PTY reconciliation in Phase 1)
-- User clicks a dead agent to resume via `--resume`
+- Closing an agent tab kills its PTY process (SIGHUP → SIGKILL after 3s timeout)
+- Quitting Pine sends SIGHUP to all live PTYs (agents + bottom shells) before exit
+- On launch, all orphan PTYs from previous session are killed via `pty.list()`
+- All agents are marked dead on startup; user clicks to resume via `--resume`
+- Bottom shells register `onExit` listeners — if the process exits naturally (e.g., user types `exit`), the shell tab is auto-removed
+- `beforeunload` handler: flushes persisted state synchronously, then destroys all bottom shell PTYs with exit listener cleanup
 
 ### Terminal Management
 
-- One xterm.js + PTY instance per session
-- All terminals stay in the DOM; active one is `visibility:visible`, rest are `visibility:hidden` (preserves dimensions and scrollback)
+- One xterm.js + PTY instance per session (agents and bottom shells)
+- All agent terminals stay in the DOM; active one is `visibility:visible`, rest are `visibility:hidden` (preserves dimensions and scrollback)
+- Bottom panel stays mounted when hidden (Allotment `visible` prop) to preserve shell scrollback across toggles
 
 ### Non-Goals
 
@@ -93,6 +139,8 @@ Agent
 | **Terminal** | xterm.js v6 | Handles escape sequences, resize, scrollback. |
 | **PTY** | node-pty | Handles spawn, resize, signals, cleanup out of the box. |
 | **Frontend** | React | UI for sidebar, groups, agent management. |
+| **State** | Zustand | Lightweight store with selector-based re-renders. |
+| **Layout** | Allotment | Split pane layout (sidebar/main, main/bottom panel). |
 | **Storage** | JSON file (`~/.pine/state.json`) | Simple, human-readable. Upgrade to SQLite if needed later. |
 | **Platform** | macOS first | Electron supports cross-platform, so Linux/Windows are possible later without a rewrite. |
 
@@ -106,11 +154,42 @@ Agent
 Main Process (Node.js)          Preload (contextBridge)       Renderer (React)
 ├── pty-manager.ts              └── index.ts                  ├── App.tsx (Allotment layout)
 ├── ipc.ts (handler registry)       exposes window.api        ├── store/app-store.ts (Zustand)
-└── index.ts (app lifecycle)        namespaces: pty,          └── components/
-                                    state, app                    Terminal, Sidebar...
+└── index.ts (app lifecycle,        namespaces: pty,          ├── hooks/useShortcuts.ts
+     menu bar)                      state, app, menu          └── components/
+                                                                  TabBar, Sidebar,
+                                                                  Terminal, BottomPanel,
+                                                                  SettingsPanel...
 ```
 
 **IPC pattern:** Renderer calls `window.api.*` → preload uses `ipcRenderer.invoke()` / `.send()` → main process handlers in `ipc.ts` delegate to `PtyManager`. High-frequency channels (PTY write/resize/destroy) use fire-and-forget `send()`; request-response channels (create, list, reattach) use `invoke()`.
+
+**Menu IPC:** Main process menu items send events to renderer via `webContents.send()`. Renderer listens via `window.api.menu.*` callbacks (e.g., `onToggleTerminal`, `onNewTerminal`).
+
+### IPC Channels
+
+```
+PTY channels:
+  pty:create          invoke    Spawn a PTY (returns ptyId)
+  pty:write           send      Write data to PTY
+  pty:resize          send      Resize PTY (cols, rows)
+  pty:destroy         send      Kill PTY (SIGHUP → SIGKILL)
+  pty:list            invoke    List all live PTY IDs
+  pty:reattach        invoke    Reattach renderer to existing PTY
+  pty:data:{id}       event     PTY stdout data (main → renderer)
+  pty:exit:{id}       event     PTY process exited (main → renderer)
+
+State channels:
+  state:save          invoke    Async save to ~/.pine/state.json
+  state:save-sync     sendSync  Sync save (used in beforeunload)
+  state:load          invoke    Load state from disk
+
+App channels:
+  app:select-directory  invoke  Open native directory picker
+
+Menu channels (main → renderer):
+  menu:toggle-terminal  event   Toggle bottom panel
+  menu:new-terminal     event   Create new bottom shell
+```
 
 ### State Persistence
 
@@ -118,15 +197,17 @@ Main Process (Node.js)          Preload (contextBridge)       Renderer (React)
 - **Sync flush** on `beforeunload` via `ipcRenderer.sendSync` → `writeFileSync`
 - **Atomic writes**: main process writes to `state.json.tmp`, renames to `state.json`
 - **Persisted slice** strips runtime fields (`ptyId`, `pid`) and writes all agents as `status: "dead"`
-- **Hydration**: on startup, loads state from disk and marks all agents dead (`ptyId: null`, `pid: null`)
+- **Hydration**: on startup, kills all orphan PTYs, loads state from disk, marks all agents dead
+- **Theme** is persisted; bottom shells are not
 
 ### PTY Lifecycle
 
 - `PtyManager` maintains `Map<id, PtyInstance>` in main process
 - `create(cwd, webContents, command?)` spawns via node-pty, streams data over `pty:data:{id}` channel
+- When `command` is omitted, spawns `$SHELL` (used by bottom shells)
 - `destroy()` sends SIGHUP, then SIGKILL after 3s timeout
 - `reattach(ptyId, webContents)` updates renderer reference + SIGWINCH to trigger TUI redraw
-- Process exit sends `pty:exit:{id}` event → renderer updates agent status to dead
+- Process exit sends `pty:exit:{id}` event → renderer updates agent status to dead (or removes bottom shell)
 - `destroyAll()` called on `before-quit` for clean shutdown
 
 ### Session Management
@@ -134,6 +215,14 @@ Main Process (Node.js)          Preload (contextBridge)       Renderer (React)
 - **New agent**: Pine generates UUID → spawns `claude --session-id <uuid>` → stores UUID in state
 - **Resume agent**: spawns `claude --resume <sessionId>` when user clicks a dead agent
 - No stdout parsing — Pine owns the session ID before the process starts
+
+### Menu Bar
+
+```
+Pine | Edit | View (dev only) | Terminal | Window
+                                ├── Toggle Terminal  ⌘J
+                                └── New Terminal
+```
 
 ---
 

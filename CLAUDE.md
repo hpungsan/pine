@@ -13,30 +13,37 @@ src/
   shared/
     ipc-channels.ts      — IPC channel name constants
   main/
-    index.ts             — App lifecycle, window, menu
+    index.ts             — App lifecycle, window, menu bar (Terminal menu)
     ipc.ts               — IPC handler registry (PTY, state, app)
     pty-manager.ts       — PTY spawn/write/resize/destroy/reattach
   preload/
-    index.ts             — contextBridge API (pty, state, app)
+    index.ts             — contextBridge API (pty, state, app, menu)
   renderer/
     index.html           — HTML entry with CSP
     index.tsx            — React entry + hydration
     env.d.ts             — Type declarations
-    App.tsx              — Allotment layout (sidebar + terminal)
+    App.tsx              — Allotment layout (sidebar + main + bottom panel)
     App.module.css
     styles/
-      design-tokens.css  — Color/spacing tokens (Tokyo Night palette)
+      design-tokens.css  — Color/spacing tokens
       global.css         — Resets, scrollbar, Allotment overrides
+    hooks/
+      useShortcuts.ts    — Menu event listeners (Cmd+J toggle, new terminal)
     store/
-      types.ts           — Group, Agent, Workspace, AppState
-      app-store.ts       — Zustand store + persistence
+      types.ts           — Group, Agent, BottomShell, AppState
+      app-store.ts       — Zustand store + persistence + bottom panel actions
     components/
       Sidebar/
         Sidebar.tsx      — Groups > Agents navigation
+        SettingsPanel.tsx — Theme toggle
         ConfirmDialog.tsx — Delete confirmation modal
         NewAgentDialog.tsx — Name + CWD picker
+      TabBar/
+        TabBar.tsx       — Agent tabs + settings tab + close buttons
       Terminal/
-        TerminalPanel.tsx — xterm.js + PTY bridge
+        TerminalPanel.tsx — xterm.js + PTY bridge (shared by agents + shells)
+      BottomPanel/
+        BottomPanel.tsx  — Utility shell panel (mini tab bar + terminals)
 ```
 
 ## Tech Stack
@@ -62,6 +69,7 @@ bun run build                    # Production build check
 
 - **Agent** — A named terminal session running Claude Code. Has a session ID for `--resume`.
 - **Group** — A collapsible folder of agents.
+- **Bottom Shell** — An ephemeral utility shell (not Claude Code). Not persisted.
 - **Workspace** — Top-level container. Persisted to `~/.pine/state.json`.
 
 ## Design Decisions
@@ -71,7 +79,9 @@ bun run build                    # Production build check
 - Local-first. No accounts, no cloud, no telemetry.
 - Each agent is a separate PTY + xterm.js instance.
 - All terminals stay in the DOM (`visibility:hidden`), only active one is visible. Preserves dimensions and scrollback.
-- Agents marked dead on startup. Click to resume. No orphan PTY reconciliation.
+- Bottom panel stays mounted when hidden (Allotment `visible` prop) to preserve shell scrollback.
+- Agents marked dead on startup. Click to resume. Orphan PTYs killed on hydration.
+- Bottom shells register `onExit` listeners for auto-cleanup on natural exit.
 - Constellagent (`/Users/hpungsan/constellagent/desktop/`) is the reference codebase for patterns.
 
 ## Current Phase
