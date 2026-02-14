@@ -11,7 +11,7 @@ Not an IDE — the control plane that sits alongside your IDE.
 - **Agents** — Each agent is an embedded terminal running a Claude Code session
 - **Naming** — Label agents however you want
 - **Groups** — Organize agents into collapsible folders (by project, feature, whatever)
-- **Persistence** — Session IDs saved across restarts, resume via `claude --resume`
+- **Persistence** — Session IDs saved across restarts, resume via `claude --session-id`
 - **Status** — See which agents are running or stopped
 
 ## Tech

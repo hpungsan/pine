@@ -67,14 +67,14 @@ bun run build                    # Production build check
 
 ## Key Concepts
 
-- **Agent** — A named terminal session running Claude Code. Has a session ID for `--resume`.
+- **Agent** — A named terminal session running Claude Code. Has a session ID for `--session-id`.
 - **Group** — A collapsible folder of agents.
 - **Bottom Shell** — An ephemeral utility shell (not Claude Code). Not persisted.
 - **Workspace** — Top-level container. Persisted to `~/.pine/state.json`.
 
 ## Design Decisions
 
-- Pine is Claude Code first. Session ID capture and `--resume` are core.
+- Pine is Claude Code first. Session ID capture and `--session-id` are core.
 - Pine is not an IDE. No editor, no file tree, no LSP.
 - Local-first. No accounts, no cloud, no telemetry.
 - Each agent is a separate PTY + xterm.js instance.

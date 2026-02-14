@@ -15,7 +15,6 @@ function getPersistedSlice(): PersistedState {
     groups: state.groups.map((g) => ({
       id: g.id,
       name: g.name,
-      order: g.order,
       collapsed: g.collapsed,
       agents: g.agents.map((a) => ({
         id: a.id,
@@ -23,7 +22,6 @@ function getPersistedSlice(): PersistedState {
         sessionId: a.sessionId,
         cwd: a.cwd,
         status: 'dead' as const,
-        order: a.order,
         createdAt: a.createdAt,
         lastActiveAt: a.lastActiveAt,
       })),
@@ -69,12 +67,19 @@ function nextShellName(shells: BottomShell[]): string {
   return `Shell ${max + 1}`
 }
 
+// Always --session-id: loads existing session if persisted, creates new if not.
+// Handles the edge case where a user creates an agent but never sends a message —
+// --resume would fail (no session file on disk), but --session-id creates a fresh one.
 async function spawnClaude(sessionId: string, cwd: string): Promise<string> {
   return window.api.pty.create(cwd, ['claude', '--session-id', sessionId])
 }
 
 // Track onExit unsub functions so we can clean up listeners
 const exitUnsubs = new Map<string, () => void>()
+
+// In-flight guards to prevent double-spawn races
+const spawningAgents = new Set<string>()
+let spawningShell = false
 
 function registerExitListener(ptyId: string, agentId: string, get: () => AppState, set: (s: Partial<AppState>) => void) {
   // Clean up any previous listener for this agent
@@ -87,7 +92,7 @@ function registerExitListener(ptyId: string, agentId: string, get: () => AppStat
     const groups = s.groups.map((g) => ({
       ...g,
       agents: g.agents.map((a) =>
-        a.id === agentId ? { ...a, status: 'dead' as const, ptyId: null, pid: null } : a
+        a.id === agentId ? { ...a, status: 'dead' as const, ptyId: null } : a
       ),
     }))
     set({ groups })
@@ -145,7 +150,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     const group: Group = {
       id: crypto.randomUUID(),
       name,
-      order: state.groups.length,
       collapsed: false,
       agents: [],
     }
@@ -198,7 +202,19 @@ export const useAppStore = create<AppState>((set, get) => ({
     const group = state.groups.find((g) => g.id === groupId)
     if (!group) return
 
-    const ptyId = await spawnClaude(sessionId, cwd)
+    let ptyId: string
+    try {
+      ptyId = await spawnClaude(sessionId, cwd)
+    } catch (err) {
+      get().showConfirmDialog({
+        title: 'Failed to start agent',
+        message: `Could not launch claude. Make sure it is installed and in your PATH.\n\n${err instanceof Error ? err.message : String(err)}`,
+        confirmLabel: 'OK',
+        destructive: false,
+        onConfirm: () => get().dismissConfirmDialog(),
+      })
+      return
+    }
 
     // Register exit listener immediately — before any other await or tick
     registerExitListener(ptyId, agentId, get, set)
@@ -209,8 +225,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       sessionId,
       cwd,
       status: 'alive',
-      order: group.agents.length,
-      pid: null,
       ptyId,
       createdAt: Date.now(),
       lastActiveAt: Date.now(),
@@ -267,7 +281,25 @@ export const useAppStore = create<AppState>((set, get) => ({
     const found = findAgent(state.groups, agentId)
     if (!found || found.agent.status === 'alive') return
 
-    const ptyId = await spawnClaude(found.agent.sessionId, found.agent.cwd)
+    // In-flight guard: prevent double-spawn from rapid clicks
+    if (spawningAgents.has(agentId)) return
+    spawningAgents.add(agentId)
+
+    let ptyId: string
+    try {
+      ptyId = await spawnClaude(found.agent.sessionId, found.agent.cwd)
+    } catch (err) {
+      spawningAgents.delete(agentId)
+      get().showConfirmDialog({
+        title: 'Failed to resume agent',
+        message: `Could not launch claude. Make sure it is installed and in your PATH.\n\n${err instanceof Error ? err.message : String(err)}`,
+        confirmLabel: 'OK',
+        destructive: false,
+        onConfirm: () => get().dismissConfirmDialog(),
+      })
+      return
+    }
+    spawningAgents.delete(agentId)
 
     // Register exit listener immediately — before any other await or tick
     registerExitListener(ptyId, agentId, get, set)
@@ -321,8 +353,19 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   addBottomShell: async () => {
-    const homeDir = window.api.app.getHomeDir()
-    const ptyId = await window.api.pty.create(homeDir)
+    if (spawningShell) return
+    spawningShell = true
+
+    let ptyId: string
+    try {
+      const homeDir = window.api.app.getHomeDir()
+      ptyId = await window.api.pty.create(homeDir)
+    } catch {
+      spawningShell = false
+      return
+    }
+    spawningShell = false
+
     const shell: BottomShell = {
       id: crypto.randomUUID(),
       name: nextShellName(get().bottomShells),
@@ -380,7 +423,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   // ── Persistence ──
   hydrateFromDisk: async () => {
-    // Kill any orphan PTYs left over from a previous session or HMR reload
+    // Kill any PTYs still tracked by the main process map (e.g., HMR reload).
+    // Note: this does not recover truly orphaned OS processes from a prior crash.
     const livePtys = await window.api.pty.list()
     for (const ptyId of livePtys) {
       window.api.pty.destroy(ptyId)
@@ -394,7 +438,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       agents: g.agents.map((a) => ({
         ...a,
         status: 'dead' as const,
-        pid: null,
         ptyId: null,
       })),
     }))

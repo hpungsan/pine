@@ -4,8 +4,6 @@ export interface Agent {
   sessionId: string
   cwd: string
   status: 'alive' | 'dead'
-  order: number
-  pid: number | null
   ptyId: string | null
   createdAt: number
   lastActiveAt: number
@@ -14,7 +12,6 @@ export interface Agent {
 export interface Group {
   id: string
   name: string
-  order: number
   collapsed: boolean
   agents: Agent[]
 }
@@ -26,7 +23,7 @@ export interface Workspace {
 
 export interface PersistedState {
   groups: Array<Omit<Group, 'agents'> & {
-    agents: Array<Omit<Agent, 'pid' | 'ptyId'> & { status: 'dead' }>
+    agents: Array<Omit<Agent, 'ptyId'> & { status: 'dead' }>
   }>
   activeAgentId: string | null
   theme?: 'light' | 'dark'

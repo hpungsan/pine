@@ -6,7 +6,7 @@ A workspace for agentic development.
 
 Agentic development is becoming the default way to build software — multiple AI agents working in parallel across features, repos, and roles. But the tooling hasn't caught up. You're still juggling terminal tabs, copy-pasting context between sessions, and losing track of what each agent knows.
 
-Pine is the workspace layer for this. A desktop app where you spawn, organize, and orchestrate terminal sessions — optimized for AI coding agents like Claude Code, but not locked to any specific CLI. Each agent gets a named terminal, a role, and eventually a shared context layer (via Moss) that makes handoffs and coordination actually work. Claude Code gets first-class support (session persistence via `--resume`), but any CLI tool works.
+Pine is the workspace layer for this. A desktop app where you spawn, organize, and orchestrate terminal sessions — optimized for AI coding agents like Claude Code, but not locked to any specific CLI. Each agent gets a named terminal, a role, and eventually a shared context layer (via Moss) that makes handoffs and coordination actually work. Claude Code gets first-class support (session persistence via `--session-id`), but any CLI tool works.
 
 **Pine is not an IDE.** No editor, no file tree, no LSP. It's the control plane that sits alongside your IDE.
 
@@ -15,7 +15,7 @@ Pine is the workspace layer for this. A desktop app where you spawn, organize, a
 ### Agents (Tabs)
 
 - Each agent is an embedded terminal running a Claude Code session
-- Tied to a session ID (supports `claude --resume <id>`)
+- Tied to a session ID (supports `claude --session-id <id>`)
 - User can name agents (display name, doesn't affect the session)
 - Tracks working directory per agent
 - "New Agent" generates a UUID, spawns `claude --session-id <uuid>` — Pine owns the ID before the process starts
@@ -47,7 +47,7 @@ Pine is the workspace layer for this. A desktop app where you spawn, organize, a
 ### Session Persistence
 
 - App remembers all agents, groups, session IDs, theme, and font size across restarts
-- Reopening an agent resumes the Claude Code session via `--resume`
+- Reopening an agent resumes the Claude Code session via `--session-id`
 - State stored as JSON at `~/.pine/state.json`
 - Bottom shells are NOT persisted (ephemeral)
 
@@ -79,7 +79,6 @@ Workspace
 Group
   ├── id: string
   ├── name: string
-  ├── order: number
   ├── collapsed: boolean
   └── agents: Agent[]
 
@@ -89,8 +88,6 @@ Agent
   ├── sessionId: string (claude code session ID)
   ├── cwd: string (working directory)
   ├── status: "alive" | "dead"
-  ├── order: number (position within group)
-  ├── pid: number | null (runtime only, not persisted)
   ├── ptyId: string | null (runtime only, not persisted)
   ├── createdAt: number (epoch ms)
   └── lastActiveAt: number (epoch ms)
@@ -101,7 +98,7 @@ BottomShell (ephemeral, not persisted)
   └── ptyId: string
 
 PersistedState (written to ~/.pine/state.json)
-  ├── groups: Group[] (agents written with status: "dead", no pid/ptyId)
+  ├── groups: Group[] (agents written with status: "dead", no ptyId)
   ├── activeAgentId: string | null
   ├── theme: "light" | "dark"
   └── fontSize: number (default 13)
@@ -111,8 +108,8 @@ PersistedState (written to ~/.pine/state.json)
 
 - Closing an agent tab kills its PTY process (SIGHUP → SIGKILL after 3s timeout)
 - Quitting Pine sends SIGHUP to all live PTYs (agents + bottom shells) before exit
-- On launch, all orphan PTYs from previous session are killed via `pty.list()`
-- All agents are marked dead on startup; user clicks to resume via `--resume`
+- On launch, any PTYs still in the main process map (e.g., from HMR reload) are killed via `pty.list()`. Note: this does NOT recover truly orphaned OS processes from a prior crash — those are cleaned up by the OS when their parent (Electron) exited.
+- All agents are marked dead on startup; user clicks to resume via `--session-id`
 - Bottom shells register `onExit` listeners — if the process exits naturally (e.g., user types `exit`), the shell tab is auto-removed
 - `beforeunload` handler: flushes persisted state synchronously, then destroys all bottom shell PTYs with exit listener cleanup
 
@@ -201,8 +198,8 @@ Menu channels (main → renderer):
 - **Zustand store** with debounced save (500ms) on state changes
 - **Sync flush** on `beforeunload` via `ipcRenderer.sendSync` → `writeFileSync`
 - **Atomic writes**: main process writes to `state.json.tmp`, renames to `state.json`
-- **Persisted slice** strips runtime fields (`ptyId`, `pid`) and writes all agents as `status: "dead"`
-- **Hydration**: on startup, kills all orphan PTYs, loads state from disk, marks all agents dead
+- **Persisted slice** strips runtime fields (`ptyId`) and writes all agents as `status: "dead"`
+- **Hydration**: on startup, kills any PTYs remaining in the main process map (HMR cleanup), loads state from disk, marks all agents dead
 - **Theme** and **font size** are persisted; bottom shells are not
 
 ### PTY Lifecycle
@@ -218,7 +215,8 @@ Menu channels (main → renderer):
 ### Session Management
 
 - **New agent**: Pine generates UUID → spawns `claude --session-id <uuid>` → stores UUID in state
-- **Resume agent**: spawns `claude --resume <sessionId>` when user clicks a dead agent
+- **Resume agent**: spawns `claude --session-id <sessionId>` when user clicks a dead agent
+- Both paths use `--session-id` (not `--resume`). `--session-id` loads an existing session if one exists on disk, or creates a fresh one if not. This avoids an edge case where a user creates an agent, never sends a message (no session file written), and tries to reopen — `--resume` would fail, `--session-id` gracefully starts fresh.
 - No stdout parsing — Pine owns the session ID before the process starts
 
 ### Menu Bar

@@ -1,8 +1,28 @@
 import { app, BrowserWindow, Menu, ipcMain } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
+import { execSync } from 'child_process'
 import { join } from 'path'
 import { registerIpcHandlers, getPtyManager } from './ipc'
 import { IPC } from '../shared/ipc-channels'
+
+// macOS GUI apps launched from Finder/Dock inherit launchd's minimal PATH
+// (/usr/bin:/bin:/usr/sbin:/sbin), missing user-installed binaries like `claude`.
+// Source the user's shell to get the real PATH before any PTY spawning.
+function fixPath(): void {
+  if (process.platform !== 'darwin') return
+  try {
+    const shell = process.env.SHELL || '/bin/zsh'
+    const result = execSync(`${shell} -ilc 'printf "%s" "$PATH"'`, {
+      encoding: 'utf-8',
+      timeout: 5000,
+    })
+    if (result) process.env.PATH = result
+  } catch {
+    // Shell sourcing failed — keep the existing PATH
+  }
+}
+
+fixPath()
 
 let mainWindow: BrowserWindow | null = null
 

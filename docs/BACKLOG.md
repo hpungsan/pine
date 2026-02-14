@@ -16,7 +16,7 @@ Serialize xterm.js scrollback to disk so terminal history survives app restarts 
 - xterm.js `serialize` addon can export buffer state
 - Storage cost: ~1-5KB per agent depending on scrollback depth
 - Restore fidelity: colors and cursor state may not round-trip perfectly
-- May be unnecessary if `claude --resume` replays enough context on reconnect
+- May be unnecessary if `claude --session-id` replays enough context on reconnect
 
 **Decision:** Defer until users report it as a pain point. Session resume covers the primary use case.
 

@@ -104,10 +104,6 @@ export class PtyManager {
     return Array.from(this.ptys.keys())
   }
 
-  getPid(ptyId: string): number | null {
-    return this.ptys.get(ptyId)?.process.pid ?? null
-  }
-
   destroyAll(): void {
     for (const [id] of this.ptys) {
       this.destroy(id)
