@@ -10,10 +10,11 @@ Not an IDE — the control plane that sits alongside your IDE.
 
 - **Projects** — Open any directory as a project, auto-detects git root
 - **Workspaces** — Organize agents into collapsible folders within a project
+- **Worktrees** — Create isolated workspaces on separate branches via `git worktree`
 - **Agents** — Each agent is an embedded terminal running a Claude Code session
 - **Naming** — Label agents however you want
 - **Persistence** — Session IDs saved across restarts, resume via `claude --resume`
-- **Git awareness** — Shows current branch per workspace, detects remote URL
+- **Git awareness** — Shows current branch per workspace, auto-refreshes on focus
 - **Status** — See which agents are running or stopped
 - **Bottom shells** — Ephemeral utility terminals for quick commands
 
@@ -39,4 +40,4 @@ Requires [Bun](https://bun.sh/) and [Claude Code](https://docs.anthropic.com/en/
 
 ## Status
 
-Project Model + Git Awareness implemented — projects, workspaces, per-project persistence, git branch display, project switcher.
+Worktree support implemented — create worktree workspaces with isolated directories and branches, branch picker, auto-cleanup on delete (directory + local branch), stale worktree pruning, branch-missing indicators, auto-refresh git info.

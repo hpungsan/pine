@@ -224,6 +224,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     const branch = isGit ? await window.api.git.getBranch(projectPath) : ''
     const remote = isGit ? await window.api.git.getRemote(projectPath) : null
 
+    // Prune stale worktree refs
+    if (isGit) {
+      window.api.git.pruneWorktrees(projectPath).catch(() => {})
+    }
+
     const projectId = crypto.randomUUID()
     const projectName = projectPath.split('/').pop() || projectPath
 
@@ -369,24 +374,48 @@ export const useAppStore = create<AppState>((set, get) => ({
     const isGit = await window.api.git.isRepo(state.projectPath)
     const remote = isGit ? await window.api.git.getRemote(state.projectPath) : null
 
-    // Update branches on all base workspaces
+    // Update branches on all workspaces
     const workspaces = await Promise.all(
       state.workspaces.map(async (ws) => {
         if (ws.type === 'base') {
           const branch = isGit ? await window.api.git.getBranch(ws.path) : ''
           return { ...ws, branch }
         }
+        if (ws.type === 'worktree') {
+          const branch = await window.api.git.getBranch(ws.path).catch(() => '')
+          const branchMissing = branch === ''
+          return { ...ws, branch: branch || ws.branch, branchMissing }
+        }
         return ws
       })
     )
 
-    // Merge fresh workspace state with updated branches
+    // Merge fresh workspace state with updated data
     const freshWorkspaces = get().workspaces
-    const branchMap = new Map(workspaces.map((ws) => [ws.id, ws.branch]))
+    const updateMap = new Map(workspaces.map((ws) => [ws.id, { branch: ws.branch, branchMissing: ws.branchMissing }]))
     const merged = freshWorkspaces.map((ws) => {
-      const updatedBranch = branchMap.get(ws.id)
-      return updatedBranch !== undefined ? { ...ws, branch: updatedBranch } : ws
+      const update = updateMap.get(ws.id)
+      return update !== undefined ? { ...ws, ...update } : ws
     })
+
+    // Base workspace guard: warn if branch changed while agents are alive
+    for (const ws of merged) {
+      if (ws.type !== 'base') continue
+      const prev = freshWorkspaces.find((w) => w.id === ws.id)
+      if (!prev || prev.branch === ws.branch || !prev.branch) continue
+      const hasAlive = ws.agents.some((a) => a.status === 'alive')
+      if (hasAlive) {
+        get().showConfirmDialog({
+          title: 'Branch Changed',
+          message: `Workspace "${ws.name}" switched from "${prev.branch}" to "${ws.branch}" while agents are running. Agents may be operating on unexpected code.`,
+          confirmLabel: 'OK',
+          destructive: false,
+          onConfirm: () => get().dismissConfirmDialog(),
+        })
+        break
+      }
+    }
+
     set({ projectRemote: remote, workspaces: merged })
     debouncedSave()
   },
@@ -412,7 +441,40 @@ export const useAppStore = create<AppState>((set, get) => ({
     debouncedSave()
   },
 
-  removeWorkspace: (workspaceId) => {
+  addWorktree: async (name, branch, newBranch) => {
+    const state = get()
+    if (!state.projectPath) return
+
+    let worktreePath: string
+    try {
+      worktreePath = await window.api.git.createWorktree(state.projectPath, name, branch, newBranch)
+    } catch (err) {
+      get().showConfirmDialog({
+        title: 'Failed to create worktree',
+        message: err instanceof Error ? err.message : String(err),
+        confirmLabel: 'OK',
+        destructive: false,
+        onConfirm: () => get().dismissConfirmDialog(),
+      })
+      return
+    }
+
+    const actualBranch = await window.api.git.getBranch(worktreePath).catch(() => branch)
+
+    const workspace: Workspace = {
+      id: crypto.randomUUID(),
+      name,
+      type: 'worktree',
+      branch: actualBranch,
+      path: worktreePath,
+      collapsed: false,
+      agents: [],
+    }
+    set({ workspaces: [...get().workspaces, workspace] })
+    debouncedSave()
+  },
+
+  removeWorkspace: async (workspaceId) => {
     const state = get()
     const ws = state.workspaces.find((w) => w.id === workspaceId)
     if (!ws) return
@@ -424,11 +486,41 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (agent.ptyId) window.api.pty.destroy(agent.ptyId)
     }
 
-    const workspaces = state.workspaces.filter((w) => w.id !== workspaceId)
-    const wasActive = ws.agents.some((a) => a.id === state.activeAgentId)
-    const activeAgentId = wasActive ? null : state.activeAgentId
-    set({ workspaces, activeAgentId })
-    debouncedSave()
+    const doRemoveFromState = () => {
+      const workspaces = get().workspaces.filter((w) => w.id !== workspaceId)
+      const wasActive = ws.agents.some((a) => a.id === get().activeAgentId)
+      const activeAgentId = wasActive ? null : get().activeAgentId
+      set({ workspaces, activeAgentId })
+      debouncedSave()
+    }
+
+    // Clean up worktree directory
+    if (ws.type === 'worktree' && state.projectPath) {
+      try {
+        await window.api.git.removeWorktree(state.projectPath, ws.path, ws.branch || undefined)
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        if (msg === 'WORKTREE_DIRTY') {
+          get().showConfirmDialog({
+            title: 'Uncommitted Changes',
+            message: `Workspace "${ws.name}" has uncommitted changes that will be lost. Delete anyway?`,
+            confirmLabel: 'Force Delete',
+            destructive: true,
+            onConfirm: () => {
+              get().dismissConfirmDialog()
+              window.api.git.removeWorktree(state.projectPath!, ws.path, ws.branch || undefined, true).catch((e) => {
+                console.warn('Failed to force-remove worktree:', e)
+              })
+              doRemoveFromState()
+            },
+          })
+          return
+        }
+        console.warn('Failed to remove worktree:', err)
+      }
+    }
+
+    doRemoveFromState()
   },
 
   renameWorkspace: (workspaceId, name) => {
@@ -703,7 +795,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
 
     // Auto-remove on natural exit
-    const unsub = window.api.pty.onExit(ptyId, () => {
+    const unsub = window.api.pty.onExit(ptyId, (exitCode) => {
+      console.warn(`[bottom-shell] pty exited: ptyId=${ptyId} shellId=${shell.id} name=${shell.name} exitCode=${exitCode}`)
       exitUnsubs.delete(shell.id)
       const s = get()
       const remaining = s.bottomShells.filter((bs) => bs.id !== shell.id)
@@ -780,6 +873,11 @@ export const useAppStore = create<AppState>((set, get) => ({
             attached: true,
           })),
         }))
+
+        // Prune stale worktree refs
+        if (projectData.path) {
+          window.api.git.pruneWorktrees(projectData.path).catch(() => {})
+        }
 
         set({
           theme,

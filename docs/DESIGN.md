@@ -24,10 +24,16 @@ A **Project** is the top-level container representing a repo or directory. Proje
 
 Agents are organized into **Workspaces** within a project. Workspaces replace the old "Group" concept.
 
-- Each workspace has a type: `base` (default) or `worktree` (not implemented yet)
-- Base workspaces use the project's root path as their working directory
+- Each workspace has a type: `base` or `worktree`
+- **Base** workspaces use the project's root path as their working directory. Branch floats with git (reflects whatever branch is checked out).
+- **Worktree** workspaces get their own directory on disk via `git worktree add`, placed as `{parentDir}/{repoName}-ws-{sanitizedName}`. Branch is locked to the worktree's branch. Agents in a worktree get separate Claude Code session namespaces automatically (because `workspace.path` differs).
+- **Creating a worktree**: User picks "Worktree" type in New Workspace dialog, then chooses "New" (create a new branch off default) or "Existing" (checkout an existing branch via dropdown). `.env` files are copied from the repo root to the worktree.
+- **Deleting a worktree**: Removes the worktree directory from disk (`git worktree remove --force`) and cleans up the local branch (`git branch -d`). Unmerged branches are preserved (`-d` fails silently).
+- **Stale worktree pruning**: `git worktree prune` runs on project open/hydration.
+- **Branch missing indicator**: If a worktree's branch no longer exists, an amber `!` appears in the sidebar.
+- **Git refresh**: Branch info auto-refreshes on window focus + 10s polling while focused.
 - Workspaces track and display the current git branch
-- Collapsible in the sidebar
+- Collapsible in the sidebar. Worktree workspaces show a `wt` badge.
 
 ### Agents (Tabs)
 
@@ -116,8 +122,9 @@ Workspace
   ├── name: string
   ├── type: 'base' | 'worktree'
   ├── branch: string            — current git branch, '' if non-git
-  ├── path: string              — = project.path for base
+  ├── path: string              — project root (base) or worktree dir (worktree)
   ├── collapsed: boolean
+  ├── branchMissing?: boolean   — worktree only: true when branch no longer exists
   └── agents: Agent[]
 
 Agent
@@ -220,10 +227,14 @@ State channels:
   state:load          invoke    Load global state from disk
 
 Git channels:
-  git:is-repo         invoke    Check if directory is inside a git repo
-  git:get-root        invoke    Get git repo root (--show-toplevel)
-  git:get-branch      invoke    Get current branch (--abbrev-ref HEAD)
-  git:get-remote      invoke    Get origin remote URL
+  git:is-repo           invoke    Check if directory is inside a git repo
+  git:get-root          invoke    Get git repo root (--show-toplevel)
+  git:get-branch        invoke    Get current branch (--abbrev-ref HEAD)
+  git:get-remote        invoke    Get origin remote URL
+  git:get-branches      invoke    List local + remote branches (with fetch --prune)
+  git:create-worktree   invoke    Create worktree directory (returns path)
+  git:remove-worktree   invoke    Remove worktree directory + optional branch cleanup
+  git:prune-worktrees   invoke    Prune stale worktree refs
 
 Project channels:
   project:save        invoke    Async save project to ~/.pine/projects/<id>.json
@@ -259,13 +270,28 @@ Menu channels (main → renderer):
 
 ### Git Service
 
-Read-only service in main process. Shells out to `git` via `execFile`:
+Service in main process. Shells out to `git` via `execFile`:
+
+**Read-only:**
 - `isRepo(cwd)` — `git rev-parse --is-inside-work-tree`
 - `getRoot(cwd)` — `git rev-parse --show-toplevel`
 - `getCurrentBranch(cwd)` — `git rev-parse --abbrev-ref HEAD`
 - `getRemoteUrl(cwd)` — `git remote get-url origin`
+- `getBranches(repoPath)` — lists local + remote branches (runs `git fetch --prune` first)
+- `getDefaultBranch(repoPath)` — auto-detects main/master via `origin/HEAD`
+- `branchExists(repoPath, branch)` — checks `refs/heads/<branch>`
 
-Each method: try/catch → return null/'' on failure. No error dialogs from main process.
+**Worktree operations:**
+- `createWorktree(repoPath, name, branch, newBranch)` — creates worktree directory, copies `.env` files, returns path
+- `removeWorktree(repoPath, worktreePath, branch?)` — removes worktree directory and optionally deletes local branch (`git branch -d`)
+- `pruneWorktrees(repoPath)` — `git worktree prune`
+
+**Exported utility functions** (tested in `__tests__/git-service.test.ts`):
+- `sanitizeWorktreeName(name)` — lowercase, strip special chars, collapse dashes, max 80 chars
+- `sanitizeBranchName(name)` — enforce git ref rules (no `..`, no control chars, no `.lock`)
+- `friendlyGitError(err, fallback)` — extracts error codes from git stderr (`BRANCH_CHECKED_OUT`, `WORKTREE_PATH_EXISTS`, etc.)
+
+Each read-only method: try/catch → return null/'' on failure. No error dialogs from main process.
 
 ### PTY Lifecycle
 

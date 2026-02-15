@@ -48,15 +48,18 @@
 .checkbox input[type="checkbox"] {
   appearance: none;
   -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  border: 1px solid var(--border-default);
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  background: var(--surface-3);
+  background: var(--surface-1);
   cursor: pointer;
   position: relative;
   flex-shrink: 0;
   transition: all var(--transition-fast);
+}
+.checkbox input[type="checkbox"]:hover {
+  border-color: var(--text-tertiary);
 }
 .checkbox input[type="checkbox"]:checked {
   border-color: var(--accent-red);
@@ -67,10 +70,10 @@
   position: absolute;
   left: 4px;
   top: 1px;
-  width: 4px;
-  height: 8px;
+  width: 5px;
+  height: 9px;
   border: solid var(--accent-red);
-  border-width: 0 1.5px 1.5px 0;
+  border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
 

@@ -216,6 +216,29 @@
 .branchIcon:hover { opacity: 1; }
 .branchIconActive { opacity: 1; }
 
+/* Worktree badge */
+.worktreeBadge {
+  font-size: calc(9px * var(--ui-scale));
+  color: var(--text-tertiary);
+  background: var(--surface-3);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-1);
+  line-height: 1.4;
+  flex-shrink: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-weight: var(--weight-medium);
+}
+
+/* Branch missing indicator */
+.branchMissing {
+  font-size: calc(10px * var(--ui-scale));
+  color: var(--accent-amber);
+  font-weight: var(--weight-semibold);
+  flex-shrink: 0;
+  line-height: 1;
+}
+
 .branchRow {
   padding: 0 var(--space-3);
   padding-left: calc(var(--space-3) + 12px + var(--space-2));

@@ -93,6 +93,22 @@ export function registerIpcHandlers(): void {
     return gitService.getRemoteUrl(cwd)
   })
 
+  ipcMain.handle(IPC.GIT_GET_BRANCHES, async (_e, cwd: string) => {
+    return gitService.getBranches(cwd)
+  })
+
+  ipcMain.handle(IPC.GIT_CREATE_WORKTREE, async (_e, repoPath: string, name: string, branch: string, newBranch: boolean) => {
+    return gitService.createWorktree(repoPath, name, branch, newBranch)
+  })
+
+  ipcMain.handle(IPC.GIT_REMOVE_WORKTREE, async (_e, repoPath: string, worktreePath: string, branch?: string, force?: boolean) => {
+    return gitService.removeWorktree(repoPath, worktreePath, branch, force)
+  })
+
+  ipcMain.handle(IPC.GIT_PRUNE_WORKTREES, async (_e, repoPath: string) => {
+    return gitService.pruneWorktrees(repoPath)
+  })
+
   // ── Per-project persistence ──
   ipcMain.handle(IPC.PROJECT_SAVE, async (_e, id: string, data: unknown) => {
     const file = safeProjectPath(PROJECTS_DIR, id)

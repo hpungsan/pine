@@ -18,7 +18,7 @@ src/
     ipc.ts               — IPC handler registry (PTY, state, git, project)
     session-utils.ts     — Pure functions for session path encoding, JSONL parsing
     pty-manager.ts       — PTY spawn/write/resize/destroy/reattach
-    git-service.ts       — Read-only git operations (branch, remote, root)
+    git-service.ts       — Git operations (branch, remote, root, worktree CRUD)
   preload/
     index.ts             — contextBridge API (pty, state, git, project, app, menu)
   renderer/
@@ -42,7 +42,7 @@ src/
         SettingsPanel.tsx — Theme toggle
         ConfirmDialog.tsx — Delete confirmation modal
         NewAgentDialog.tsx — Agent name input
-        NewWorkspaceDialog.tsx — Workspace name + type
+        NewWorkspaceDialog.tsx — Workspace name + type + branch picker (worktree)
       TabBar/
         TabBar.tsx       — Agent tabs + settings tab + close buttons
       Terminal/
@@ -74,7 +74,7 @@ bun test                         # Run unit tests
 ## Key Concepts
 
 - **Project** — A repo or directory opened in Pine. Top-level container. Has git awareness (branch, remote URL) when inside a git repo. Non-git directories work in degraded mode.
-- **Workspace** — A collapsible folder of agents within a project. Has a type (`base` or `worktree` — worktree not implemented yet). Tracks current git branch.
+- **Workspace** — A collapsible folder of agents within a project. Has a type: `base` (shares project root, branch floats with git) or `worktree` (own directory via `git worktree add`, branch locked). Tracks current git branch.
 - **Agent** — A named terminal session running Claude Code. Has a session ID (`--session-id` for new, `--resume` for existing). CWD defaults to workspace path.
 - **Bottom Shell** — An ephemeral utility shell (not Claude Code). Not persisted. Opens in project directory.
 
@@ -98,8 +98,9 @@ Workspace
   ├── id, name
   ├── type: 'base' | 'worktree'
   ├── branch: string            — current git branch, '' if non-git
-  ├── path: string              — directory path
+  ├── path: string              — project root (base) or worktree dir (worktree)
   ├── collapsed: boolean
+  ├── branchMissing?: boolean   — worktree only: true when branch no longer exists
   └── agents: Agent[]
 
 Agent
@@ -123,11 +124,11 @@ Agent
 - Agents marked dead on startup. Click to resume. Orphan PTYs killed on hydration.
 - Bottom shells register `onExit` listeners for auto-cleanup on natural exit.
 - Per-project storage: global state in `state.json`, project data in `projects/<id>.json`.
-- Git awareness via `GitService` — shells out to `git` via `execFile`. Non-git directories allowed (degraded mode).
+- Git awareness via `GitService` — shells out to `git` via `execFile`. Handles branch listing, worktree CRUD, and branch cleanup. Non-git directories allowed (degraded mode).
 - Project switcher in sidebar header. Opening a directory auto-detects git root.
 
 ## Current Phase
 
-**Project Model + Git Awareness** — Implemented. Restructured data model from `Group → Agent` to `Project → Workspace → Agent`. Per-project storage. Git branch display. Project switcher.
+**Worktree Support** — Implemented. Create worktree workspaces with isolated directories and branches (`git worktree add`). Branch picker UI (new or existing branch). Worktree cleanup on delete (directory + local branch via `git branch -d`). Auto-prune stale worktrees on project open. Branch-missing indicators. Auto-refresh git info on window focus with 10s polling.
 
 Read `docs/DESIGN.md` for full spec. Read `docs/BACKLOG.md` for deferred features.

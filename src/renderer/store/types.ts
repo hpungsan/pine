@@ -14,6 +14,7 @@ export interface Workspace {
   path: string
   collapsed: boolean
   agents: Agent[]
+  branchMissing?: boolean  // worktree only: true when branch no longer exists
 }
 
 export interface Agent {
@@ -121,6 +122,7 @@ export interface AppState {
 
   // Workspace actions (replaces group actions)
   addWorkspace: (name: string) => Promise<void>
+  addWorktree: (name: string, branch: string, newBranch: boolean) => Promise<void>
   removeWorkspace: (workspaceId: string) => void
   renameWorkspace: (workspaceId: string, name: string) => void
   toggleWorkspaceCollapsed: (workspaceId: string) => void

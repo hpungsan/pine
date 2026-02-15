@@ -10,6 +10,8 @@ export function Sidebar() {
   const projects = useAppStore((s) => s.projects)
   const activeProjectId = useAppStore((s) => s.activeProjectId)
   const projectName = useAppStore((s) => s.projectName)
+  const projectPath = useAppStore((s) => s.projectPath)
+  const projectRemote = useAppStore((s) => s.projectRemote)
   const workspaces = useAppStore((s) => s.workspaces)
   const activeAgentId = useAppStore((s) => s.activeAgentId)
   const openProject = useAppStore((s) => s.openProject)
@@ -78,14 +80,16 @@ export function Sidebar() {
       removeWorkspace(workspaceId)
       return
     }
+    const ws = workspaces.find((w) => w.id === workspaceId)
+    const worktreeNote = ws?.type === 'worktree' ? ' The worktree directory will be removed from disk.' : ''
     showConfirmDialog({
       title: 'Delete Workspace',
-      message: `Delete workspace "${workspaceName}"${agentCount > 0 ? ` and its ${agentCount} agent${agentCount > 1 ? 's' : ''}` : ''}?`,
+      message: `Delete workspace "${workspaceName}"${agentCount > 0 ? ` and its ${agentCount} agent${agentCount > 1 ? 's' : ''}` : ''}?${worktreeNote}`,
       confirmLabel: 'Delete',
       destructive: true,
       onConfirm: () => { removeWorkspace(workspaceId); dismissConfirmDialog() },
     })
-  }, [removeWorkspace, showConfirmDialog, dismissConfirmDialog])
+  }, [workspaces, removeWorkspace, showConfirmDialog, dismissConfirmDialog])
 
   const handleRemoveProject = useCallback((e: React.MouseEvent, projectId: string, name: string) => {
     e.stopPropagation()
@@ -192,6 +196,9 @@ export function Sidebar() {
                   &#9095;
                 </span>
               )}
+              {workspace.type === 'worktree' && (
+                <span className={styles.worktreeBadge}>wt</span>
+              )}
               {editingId === workspace.id ? (
                 <input
                   className={styles.editInput}
@@ -217,6 +224,9 @@ export function Sidebar() {
                 >
                   {workspace.name}
                 </span>
+              )}
+              {workspace.branchMissing && (
+                <span className={styles.branchMissing} title="Branch no longer exists">!</span>
               )}
               <button
                 className={styles.deleteBtn}
@@ -340,8 +350,14 @@ export function Sidebar() {
       {showNewWorkspace && (
         <NewWorkspaceDialog
           defaultName={`Workspace ${workspaces.length + 1}`}
-          onConfirm={(name) => {
+          isGitRepo={projectRemote !== null || workspaces.some((ws) => ws.branch !== '')}
+          projectPath={projectPath ?? ''}
+          onConfirmBase={(name) => {
             useAppStore.getState().addWorkspace(name)
+            setShowNewWorkspace(false)
+          }}
+          onConfirmWorktree={async (name, branch, newBranch) => {
+            await useAppStore.getState().addWorktree(name, branch, newBranch)
             setShowNewWorkspace(false)
           }}
           onCancel={() => setShowNewWorkspace(false)}

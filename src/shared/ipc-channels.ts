@@ -18,6 +18,10 @@ export const IPC = {
   GIT_GET_ROOT: 'git:get-root',
   GIT_GET_BRANCH: 'git:get-branch',
   GIT_GET_REMOTE: 'git:get-remote',
+  GIT_GET_BRANCHES: 'git:get-branches',
+  GIT_CREATE_WORKTREE: 'git:create-worktree',
+  GIT_REMOVE_WORKTREE: 'git:remove-worktree',
+  GIT_PRUNE_WORKTREES: 'git:prune-worktrees',
 
   // Per-project persistence
   PROJECT_SAVE: 'project:save',
