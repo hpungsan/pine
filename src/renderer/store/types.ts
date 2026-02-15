@@ -49,10 +49,28 @@ export interface ProjectPersistedState {
   }>
 }
 
+export interface SessionInfo {
+  sessionId: string
+  lastModified: number
+  sizeBytes: number
+  firstMessage: string | null
+}
+
+export interface SessionMessage {
+  role: 'user' | 'assistant'
+  text: string
+}
+
 export interface BottomShell {
   id: string
   name: string
   ptyId: string
+}
+
+export interface ConfirmDialogCheckbox {
+  label: string
+  defaultChecked?: boolean
+  onChange: (checked: boolean) => void
 }
 
 export interface ConfirmDialogState {
@@ -61,6 +79,7 @@ export interface ConfirmDialogState {
   confirmLabel: string
   destructive: boolean
   onConfirm: () => void
+  checkbox?: ConfirmDialogCheckbox
 }
 
 export interface AppState {
@@ -108,7 +127,7 @@ export interface AppState {
 
   // Agent actions
   addAgent: (workspaceId: string, name: string, cwd?: string) => Promise<void>
-  removeAgent: (agentId: string) => void
+  removeAgent: (agentId: string, deleteSession?: boolean) => void
   renameAgent: (agentId: string, name: string) => void
   resumeAgent: (agentId: string) => Promise<void>
   setActiveAgent: (agentId: string | null) => void
@@ -116,6 +135,7 @@ export interface AppState {
   detachAgent: (agentId: string) => void
   reattachAgent: (agentId: string) => void
   stopAgent: (agentId: string) => void
+  importAgent: (workspaceId: string, name: string, sessionId: string) => void
 
   // Bottom panel
   bottomPanelOpen: boolean

@@ -1,11 +1,19 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
-import { join, resolve } from 'path'
+import { join } from 'path'
 import { homedir } from 'os'
-import { mkdir, writeFile, readFile, rename, unlink, access } from 'fs/promises'
+import { mkdir, writeFile, readFile, readdir, stat, open, rename, unlink, access } from 'fs/promises'
 import { mkdirSync, writeFileSync } from 'fs'
 import { IPC } from '../shared/ipc-channels'
+import { UUID_RE } from '../shared/constants'
 import { PtyManager } from './pty-manager'
 import { GitService } from './git-service'
+import {
+  safeProjectPath,
+  claudeSessionDir,
+  claudeSessionFile,
+  extractFirstUserMessage,
+  extractPreviewMessages,
+} from './session-utils'
 
 const ptyManager = new PtyManager()
 const gitService = new GitService()
@@ -13,15 +21,6 @@ const STATE_DIR = join(homedir(), '.pine')
 const PROJECTS_DIR = join(STATE_DIR, 'projects')
 const STATE_FILE = join(STATE_DIR, 'state.json')
 const STATE_TMP = join(STATE_DIR, 'state.json.tmp')
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-function safeProjectPath(id: string): string {
-  if (!UUID_RE.test(id)) throw new Error('Invalid project id')
-  const file = resolve(PROJECTS_DIR, `${id}.json`)
-  if (!file.startsWith(PROJECTS_DIR + '/')) throw new Error('Invalid project id')
-  return file
-}
 
 export function getPtyManager(): PtyManager {
   return ptyManager
@@ -96,7 +95,7 @@ export function registerIpcHandlers(): void {
 
   // ── Per-project persistence ──
   ipcMain.handle(IPC.PROJECT_SAVE, async (_e, id: string, data: unknown) => {
-    const file = safeProjectPath(id)
+    const file = safeProjectPath(PROJECTS_DIR, id)
     await mkdir(PROJECTS_DIR, { recursive: true })
     const tmp = file + '.tmp'
     await writeFile(tmp, JSON.stringify(data, null, 2), 'utf-8')
@@ -105,7 +104,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.on(IPC.PROJECT_SAVE_SYNC, (event, id: string, data: unknown) => {
     try {
-      const file = safeProjectPath(id)
+      const file = safeProjectPath(PROJECTS_DIR, id)
       mkdirSync(PROJECTS_DIR, { recursive: true })
       writeFileSync(file, JSON.stringify(data, null, 2), 'utf-8')
       event.returnValue = true
@@ -116,7 +115,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC.PROJECT_LOAD, async (_e, id: string) => {
     try {
-      const file = safeProjectPath(id)
+      const file = safeProjectPath(PROJECTS_DIR, id)
       const raw = await readFile(file, 'utf-8')
       return JSON.parse(raw)
     } catch {
@@ -126,7 +125,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC.PROJECT_DELETE, async (_e, id: string) => {
     try {
-      const file = safeProjectPath(id)
+      const file = safeProjectPath(PROJECTS_DIR, id)
       await unlink(file)
     } catch {
       // File may not exist, that's fine
@@ -143,11 +142,74 @@ export function registerIpcHandlers(): void {
     return result.filePaths[0]
   })
 
+  // List Claude Code session files for a project directory.
+  ipcMain.handle(IPC.APP_LIST_CLAUDE_SESSIONS, async (_e, projectPath: string) => {
+    const dir = claudeSessionDir(projectPath)
+    try {
+      const entries = await readdir(dir, { withFileTypes: true })
+      const results: Array<{ sessionId: string; lastModified: number; sizeBytes: number; firstMessage: string | null }> = []
+      for (const entry of entries) {
+        if (!entry.isFile()) continue
+        if (!entry.name.endsWith('.jsonl')) continue
+        const name = entry.name.slice(0, -6)
+        if (!UUID_RE.test(name)) continue
+        const filePath = join(dir, entry.name)
+        const fileStat = await stat(filePath)
+        let firstMessage: string | null = null
+        try {
+          const fh = await open(filePath, 'r')
+          try {
+            const buf = Buffer.alloc(8192)
+            const { bytesRead } = await fh.read(buf, 0, 8192, 0)
+            const chunk = buf.toString('utf-8', 0, bytesRead)
+            firstMessage = extractFirstUserMessage(chunk)
+          } finally {
+            await fh.close()
+          }
+        } catch { /* skip unreadable files */ }
+        results.push({ sessionId: name, lastModified: fileStat.mtimeMs, sizeBytes: fileStat.size, firstMessage })
+      }
+      results.sort((a, b) => b.lastModified - a.lastModified)
+      return results
+    } catch {
+      return []
+    }
+  })
+
+  // Preview a Claude Code session — read first 512KB, extract user/assistant messages.
+  ipcMain.handle(IPC.APP_PREVIEW_CLAUDE_SESSION, async (_e, projectPath: string, sessionId: string) => {
+    if (!UUID_RE.test(sessionId)) return []
+    const filePath = claudeSessionFile(projectPath, sessionId)
+    try {
+      const fh = await open(filePath, 'r')
+      try {
+        const buf = Buffer.alloc(524288)
+        const { bytesRead } = await fh.read(buf, 0, 524288, 0)
+        const chunk = buf.toString('utf-8', 0, bytesRead)
+        return extractPreviewMessages(chunk)
+      } finally {
+        await fh.close()
+      }
+    } catch {
+      return []
+    }
+  })
+
+  // Delete a Claude Code session file from disk.
+  ipcMain.handle(IPC.APP_DELETE_CLAUDE_SESSION, async (_e, projectPath: string, sessionId: string) => {
+    if (!UUID_RE.test(sessionId)) return
+    const file = claudeSessionFile(projectPath, sessionId)
+    try {
+      await unlink(file)
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+    }
+  })
+
   // Check if a Claude Code session file exists on disk.
-  // Session files live at ~/.claude/projects/-<path-with-dashes>/<sessionId>.jsonl
   ipcMain.handle(IPC.APP_CLAUDE_SESSION_EXISTS, async (_e, projectPath: string, sessionId: string) => {
-    const encoded = '-' + projectPath.split('/').filter(Boolean).join('-')
-    const file = join(homedir(), '.claude', 'projects', encoded, `${sessionId}.jsonl`)
+    if (!UUID_RE.test(sessionId)) return false
+    const file = claudeSessionFile(projectPath, sessionId)
     try {
       await access(file)
       return true

@@ -496,7 +496,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     debouncedSave()
   },
 
-  removeAgent: (agentId) => {
+  removeAgent: (agentId, deleteSession) => {
     const state = get()
     const found = findAgent(state.workspaces, agentId)
     if (!found) return
@@ -506,6 +506,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (unsub) { unsub(); exitUnsubs.delete(agentId) }
 
     if (found.agent.ptyId) window.api.pty.destroy(found.agent.ptyId)
+
+    // Delete session file if requested
+    if (deleteSession) {
+      const sessionPath = found.agent.cwd ?? found.workspace.path
+      if (sessionPath) {
+        window.api.app.deleteClaudeSession(sessionPath, found.agent.sessionId).catch(() => {})
+      }
+    }
 
     const workspaces = state.workspaces.map((ws) => ({
       ...ws,
@@ -622,6 +630,31 @@ export const useAppStore = create<AppState>((set, get) => ({
       ),
     }))
     set({ workspaces, activeAgentId: agentId, settingsOpen: false })
+    debouncedSave()
+  },
+
+  importAgent: (workspaceId, name, sessionId) => {
+    const state = get()
+    const ws = state.workspaces.find((w) => w.id === workspaceId)
+    if (!ws) return
+
+    const agentId = crypto.randomUUID()
+    const agent: Agent = {
+      id: agentId,
+      name,
+      sessionId,
+      cwd: null,
+      status: 'dead',
+      ptyId: null,
+      attached: true,
+      createdAt: Date.now(),
+      lastActiveAt: Date.now(),
+    }
+
+    const workspaces = state.workspaces.map((w) =>
+      w.id === workspaceId ? { ...w, agents: [...w.agents, agent] } : w
+    )
+    set({ workspaces, activeAgentId: agentId })
     debouncedSave()
   },
 

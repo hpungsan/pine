@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useMemo, useRef } from 'react'
 import { useAppStore } from '../../store/app-store'
 import { AgentMenu } from './AgentMenu'
 import { NewAgentDialog } from './NewAgentDialog'
@@ -24,6 +24,7 @@ export function Sidebar() {
   const resumeAgent = useAppStore((s) => s.resumeAgent)
   const reattachAgent = useAppStore((s) => s.reattachAgent)
   const stopAgent = useAppStore((s) => s.stopAgent)
+  const importAgent = useAppStore((s) => s.importAgent)
   const setActiveAgent = useAppStore((s) => s.setActiveAgent)
   const confirmDialog = useAppStore((s) => s.confirmDialog)
   const showConfirmDialog = useAppStore((s) => s.showConfirmDialog)
@@ -54,13 +55,20 @@ export function Sidebar() {
     }
   }, [resumeAgent, reattachAgent, setActiveAgent])
 
+  const deleteSessionRef = useRef(false)
+
   const handleRemoveAgent = useCallback((agentId: string, agentName: string) => {
+    deleteSessionRef.current = false
     showConfirmDialog({
       title: 'Remove Agent',
       message: `Remove agent "${agentName}"? This will kill the process if running.`,
       confirmLabel: 'Remove',
       destructive: true,
-      onConfirm: () => { removeAgent(agentId); dismissConfirmDialog() },
+      checkbox: {
+        label: 'Also delete session data',
+        onChange: (checked) => { deleteSessionRef.current = checked },
+      },
+      onConfirm: () => { removeAgent(agentId, deleteSessionRef.current); dismissConfirmDialog() },
     })
   }, [removeAgent, showConfirmDialog, dismissConfirmDialog])
 
@@ -93,6 +101,11 @@ export function Sidebar() {
 
   const agentCount = workspaces.reduce((sum, w) => sum + w.agents.length, 0)
   const defaultAgentName = `Agent ${agentCount + 1}`
+
+  const existingSessionIds = useMemo(
+    () => new Set(workspaces.flatMap((ws) => ws.agents.map((a) => a.sessionId))),
+    [workspaces]
+  )
 
   return (
     <div className={styles.sidebar}>
@@ -266,6 +279,7 @@ export function Sidebar() {
                       <AgentMenu
                         agent={agent}
                         triggerClassName={styles.overflowBtn}
+                        onRename={() => setEditingId(agent.id)}
                         onStop={() => stopAgent(agent.id)}
                         onRemove={() => handleRemoveAgent(agent.id, agent.name)}
                         onCopySessionId={() => navigator.clipboard.writeText(agent.sessionId)}
@@ -309,8 +323,14 @@ export function Sidebar() {
       {newAgentWorkspaceId && (
         <NewAgentDialog
           defaultName={defaultAgentName}
+          workspacePath={workspaces.find((w) => w.id === newAgentWorkspaceId)?.path ?? ''}
+          existingSessionIds={existingSessionIds}
           onConfirm={(name) => {
             addAgent(newAgentWorkspaceId, name)
+            setNewAgentWorkspaceId(null)
+          }}
+          onImport={(name, sessionId) => {
+            importAgent(newAgentWorkspaceId, name, sessionId)
             setNewAgentWorkspaceId(null)
           }}
           onCancel={() => setNewAgentWorkspaceId(null)}
@@ -334,6 +354,7 @@ export function Sidebar() {
           message={confirmDialog.message}
           confirmLabel={confirmDialog.confirmLabel}
           destructive={confirmDialog.destructive}
+          checkbox={confirmDialog.checkbox}
           onConfirm={confirmDialog.onConfirm}
           onCancel={dismissConfirmDialog}
         />
