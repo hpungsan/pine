@@ -93,7 +93,7 @@ export function Sidebar() {
         confirmLabel: 'Remove',
         destructive: false,
         checkbox: {
-          label: 'Also delete worktree directory from disk',
+          label: 'Also delete files and sessions from disk',
           onChange: (checked) => { deleteFromDiskRef.current = checked },
         },
         onConfirm: () => { removeWorkspace(workspaceId, deleteFromDiskRef.current); dismissConfirmDialog() },

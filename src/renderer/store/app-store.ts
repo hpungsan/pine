@@ -517,14 +517,30 @@ export const useAppStore = create<AppState>((set, get) => ({
             onConfirm: () => {
               get().dismissConfirmDialog()
               window.api.git.removeWorktree(state.projectPath!, ws.path, ws.branch || undefined, true)
-                .then(() => deleteSessions())
-                .catch((e) => console.warn('Failed to force-remove worktree:', e))
-              doRemoveFromState()
+                .then(() => { deleteSessions(); doRemoveFromState() })
+                .catch((e) => {
+                  const emsg = e instanceof Error ? e.message : String(e)
+                  get().showConfirmDialog({
+                    title: 'Failed to remove worktree',
+                    message: emsg,
+                    confirmLabel: 'OK',
+                    destructive: false,
+                    onConfirm: () => get().dismissConfirmDialog(),
+                  })
+                })
             },
           })
           return
         }
         console.warn('Failed to remove worktree:', err)
+        get().showConfirmDialog({
+          title: 'Failed to remove worktree',
+          message: msg,
+          confirmLabel: 'OK',
+          destructive: false,
+          onConfirm: () => get().dismissConfirmDialog(),
+        })
+        return
       }
 
       // Sessions deleted only after successful (non-dirty) removal

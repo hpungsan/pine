@@ -5,9 +5,11 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'path'
 
 function git(args: string[], cwd: string): Promise<string> {
   return new Promise((res, rej) => {
-    execFile('git', args, { cwd, maxBuffer: 10 * 1024 * 1024 }, (err, stdout) => {
-      if (err) rej(err)
-      else res(stdout.trim())
+    execFile('git', args, { cwd, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err) {
+        ;(err as Error & { stderr?: string }).stderr = stderr
+        rej(err)
+      } else res(stdout.trim())
     })
   })
 }
