@@ -123,7 +123,7 @@ export interface AppState {
   // Workspace actions (replaces group actions)
   addWorkspace: (name: string) => Promise<void>
   addWorktree: (name: string, branch: string, newBranch: boolean) => Promise<void>
-  removeWorkspace: (workspaceId: string) => void
+  removeWorkspace: (workspaceId: string, removeFromDisk?: boolean) => void
   renameWorkspace: (workspaceId: string, name: string) => void
   toggleWorkspaceCollapsed: (workspaceId: string) => void
 

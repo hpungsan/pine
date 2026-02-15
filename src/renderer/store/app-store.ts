@@ -474,7 +474,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     debouncedSave()
   },
 
-  removeWorkspace: async (workspaceId) => {
+  removeWorkspace: async (workspaceId, removeFromDisk) => {
     const state = get()
     const ws = state.workspaces.find((w) => w.id === workspaceId)
     if (!ws) return
@@ -494,8 +494,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       debouncedSave()
     }
 
-    // Clean up worktree directory
-    if (ws.type === 'worktree' && state.projectPath) {
+    // Clean up worktree directory + sessions
+    if (removeFromDisk && ws.type === 'worktree' && state.projectPath) {
+      // Helper: delete CC sessions for all agents in this workspace
+      const deleteSessions = () => {
+        for (const agent of ws.agents) {
+          const sessionPath = agent.cwd ?? ws.path
+          window.api.app.deleteClaudeSession(sessionPath, agent.sessionId).catch(() => {})
+        }
+      }
+
       try {
         await window.api.git.removeWorktree(state.projectPath, ws.path, ws.branch || undefined)
       } catch (err) {
@@ -508,9 +516,9 @@ export const useAppStore = create<AppState>((set, get) => ({
             destructive: true,
             onConfirm: () => {
               get().dismissConfirmDialog()
-              window.api.git.removeWorktree(state.projectPath!, ws.path, ws.branch || undefined, true).catch((e) => {
-                console.warn('Failed to force-remove worktree:', e)
-              })
+              window.api.git.removeWorktree(state.projectPath!, ws.path, ws.branch || undefined, true)
+                .then(() => deleteSessions())
+                .catch((e) => console.warn('Failed to force-remove worktree:', e))
               doRemoveFromState()
             },
           })
@@ -518,6 +526,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         }
         console.warn('Failed to remove worktree:', err)
       }
+
+      // Sessions deleted only after successful (non-dirty) removal
+      deleteSessions()
     }
 
     doRemoveFromState()

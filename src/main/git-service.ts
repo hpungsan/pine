@@ -208,6 +208,19 @@ export class GitService {
     }
 
     if (existsSync(worktreePath)) {
+      // If already a registered worktree, reuse it (e.g. removed from Pine but kept on disk)
+      const registered = await this.isRegisteredWorktree(repoPath, worktreePath)
+      if (registered) {
+        // Verify branch matches the request
+        const actualBranch = await this.getCurrentBranch(worktreePath).catch(() => '')
+        if (actualBranch && actualBranch !== branch) {
+          throw new Error(
+            `A worktree already exists at this path on branch "${actualBranch}". ` +
+            `Remove the existing directory or choose a different workspace name.`
+          )
+        }
+        return worktreePath
+      }
       throw new Error('WORKTREE_PATH_EXISTS')
     }
 
@@ -256,5 +269,14 @@ export class GitService {
 
   private async hasRemote(repoPath: string, remoteName: string): Promise<boolean> {
     return git(['remote', 'get-url', remoteName], repoPath).then(() => true, () => false)
+  }
+
+  private async isRegisteredWorktree(repoPath: string, worktreePath: string): Promise<boolean> {
+    const resolved = resolve(worktreePath)
+    const list = await git(['worktree', 'list', '--porcelain'], repoPath).catch(() => '')
+    return list.split('\n')
+      .filter(l => l.startsWith('worktree '))
+      .map(l => l.slice(9))
+      .includes(resolved)
   }
 }

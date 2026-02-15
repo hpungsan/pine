@@ -74,6 +74,8 @@ export function Sidebar() {
     })
   }, [removeAgent, showConfirmDialog, dismissConfirmDialog])
 
+  const deleteFromDiskRef = useRef(false)
+
   const handleDeleteWorkspace = useCallback((e: React.MouseEvent, workspaceId: string, workspaceName: string, agentCount: number) => {
     e.stopPropagation()
     if (e.shiftKey) {
@@ -81,14 +83,30 @@ export function Sidebar() {
       return
     }
     const ws = workspaces.find((w) => w.id === workspaceId)
-    const worktreeNote = ws?.type === 'worktree' ? ' The worktree directory will be removed from disk.' : ''
-    showConfirmDialog({
-      title: 'Delete Workspace',
-      message: `Delete workspace "${workspaceName}"${agentCount > 0 ? ` and its ${agentCount} agent${agentCount > 1 ? 's' : ''}` : ''}?${worktreeNote}`,
-      confirmLabel: 'Delete',
-      destructive: true,
-      onConfirm: () => { removeWorkspace(workspaceId); dismissConfirmDialog() },
-    })
+    const isWorktree = ws?.type === 'worktree'
+    const agentNote = agentCount > 0 ? ` and its ${agentCount} agent${agentCount > 1 ? 's' : ''}` : ''
+    if (isWorktree) {
+      deleteFromDiskRef.current = false
+      showConfirmDialog({
+        title: 'Remove Workspace',
+        message: `Remove worktree workspace "${workspaceName}"${agentNote}?`,
+        confirmLabel: 'Remove',
+        destructive: false,
+        checkbox: {
+          label: 'Also delete worktree directory from disk',
+          onChange: (checked) => { deleteFromDiskRef.current = checked },
+        },
+        onConfirm: () => { removeWorkspace(workspaceId, deleteFromDiskRef.current); dismissConfirmDialog() },
+      })
+    } else {
+      showConfirmDialog({
+        title: 'Delete Workspace',
+        message: `Delete workspace "${workspaceName}"${agentNote}?`,
+        confirmLabel: 'Delete',
+        destructive: true,
+        onConfirm: () => { removeWorkspace(workspaceId); dismissConfirmDialog() },
+      })
+    }
   }, [workspaces, removeWorkspace, showConfirmDialog, dismissConfirmDialog])
 
   const handleRemoveProject = useCallback((e: React.MouseEvent, projectId: string, name: string) => {
