@@ -112,7 +112,7 @@ export function NewAgentDialog({ defaultName, workspacePath, existingSessionIds,
         if (previewId) { setPreviewId(null); return }
         onCancel()
       }
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
         const trimmed = nameRef.current.trim()
         if (modeRef.current === 'create') {
           if (trimmed) onConfirm(trimmed)

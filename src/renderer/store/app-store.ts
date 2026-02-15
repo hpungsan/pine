@@ -508,8 +508,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (found.agent.ptyId) window.api.pty.destroy(found.agent.ptyId)
 
     // Delete session file if requested
-    if (deleteSession && state.projectPath) {
-      window.api.app.deleteClaudeSession(state.projectPath, found.agent.sessionId).catch(() => {})
+    if (deleteSession) {
+      const sessionPath = found.agent.cwd ?? found.workspace.path
+      if (sessionPath) {
+        window.api.app.deleteClaudeSession(sessionPath, found.agent.sessionId).catch(() => {})
+      }
     }
 
     const workspaces = state.workspaces.map((ws) => ({
