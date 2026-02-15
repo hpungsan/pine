@@ -15,6 +15,19 @@ async function main() {
     document.documentElement.style.setProperty('--ui-scale', String(state.uiScale))
   })
 
+  // Refresh git info (branch, remote) when window regains focus
+  // and poll every 10s while focused (catches branch switches in Pine's bottom shell)
+  let gitPoll: ReturnType<typeof setInterval> | null = null
+  window.addEventListener('focus', () => {
+    useAppStore.getState().refreshProjectGit()
+    if (!gitPoll) {
+      gitPoll = setInterval(() => useAppStore.getState().refreshProjectGit(), 10_000)
+    }
+  })
+  window.addEventListener('blur', () => {
+    if (gitPoll) { clearInterval(gitPoll); gitPoll = null }
+  })
+
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />

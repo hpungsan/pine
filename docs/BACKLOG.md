@@ -74,6 +74,14 @@ Settings action to purge Claude Code's local data directories. Two tiers:
 
 **Implementation:** IPC handler that shells out to `rm -rf` on selected `~/.claude/` subdirectories. Settings UI with a button that opens a confirmation dialog listing what will be deleted.
 
+### Editor + Diff Viewer
+
+Add file editor (Monaco) and diff viewer as tab types alongside terminal. Would let agents surface file changes inline without switching to an external editor.
+
+**Reference:** [diffs.com](https://diffs.com/) — prior art for diff-focused UI.
+
+**Decision:** Defer. Pine is terminal-first, not an IDE. Revisit if multi-agent workflows produce enough file churn that external editor switching becomes a real bottleneck.
+
 ### xterm.js Destroy + Reconstruct
 
 Tear down xterm instances for inactive agents to reclaim memory, reconstructing from serialized state on switch.
@@ -91,11 +99,6 @@ Tear down xterm instances for inactive agents to reclaim memory, reconstructing 
 - Assign roles to agents (e.g., "backend", "testing", "design")
 - Role maps to Moss `role` field for capsule scoping
 - Shown in sidebar alongside agent name
-
-### Status Detection
-
-- Detect agent state from process signals (running, idle, exited)
-- Show in sidebar with visual indicators
 
 ### Moss Integration
 
