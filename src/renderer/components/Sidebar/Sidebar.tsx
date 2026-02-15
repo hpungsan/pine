@@ -211,7 +211,9 @@ export function Sidebar() {
                   }}
                   title={workspace.branch}
                 >
-                  &#9095;
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <path d="M5 2v12M5 8c0-3 6-5 6-2" />
+                  </svg>
                 </span>
               )}
               {workspace.type === 'worktree' && (

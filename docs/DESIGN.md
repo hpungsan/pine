@@ -49,7 +49,7 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - Attached state: **attached** (visible in tab bar) or **detached** (running in background, no tab). `attached` is runtime-only, not persisted — all agents start as attached on load.
 - **Attached** agents appear in the tab bar. Closing a tab **detaches** the agent (hides tab, PTY keeps running) rather than killing it.
 - **Detached** agents show an amber dot in the sidebar. Clicking reattaches them to the tab bar.
-- **Agent overflow menu** (⋮) in the sidebar provides: Stop Agent (kills PTY), Remove (deletes from Pine), Copy Session ID.
+- **Agent overflow menu** (⋮) in the sidebar provides: Rename, Stop Agent (kills PTY), Remove (deletes from Pine), Copy Session ID.
 - "Stop" kills the PTY via `pty.destroy()`. "Remove" kills the PTY and deletes the agent from state entirely (with confirmation dialog). The dialog includes an "Also delete session data" checkbox (unchecked by default) that deletes the `.jsonl` session file from `~/.claude/projects/` when checked.
 
 ### Bottom Panel (Utility Shells)
@@ -97,7 +97,7 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - **Tab bar:** Active agent tabs with close buttons, settings tab. Drag region for window movement.
 - **Main area:** Terminal for the selected agent (vertical Allotment split with bottom panel).
 - **Bottom panel:** Utility shell terminals, hidden by default.
-- **Visual indicators:** Agent status dot in sidebar — green (alive + attached), amber (alive + detached), gray (dead). Git branch badge on workspaces. Overflow menu (⋮) per agent.
+- **Visual indicators:** Agent status dot in sidebar — green (alive + attached), amber (alive + detached), gray (dead). Clickable git branch icon on workspaces (expands to show branch name). `WT` badge on worktree workspaces. Overflow menu (⋮) per agent.
 
 ### Data Model
 
@@ -217,7 +217,6 @@ PTY channels:
   pty:resize          send      Resize PTY (cols, rows)
   pty:destroy         send      Kill PTY (SIGHUP → SIGKILL)
   pty:list            invoke    List all live PTY IDs
-  pty:reattach        invoke    Reattach renderer to existing PTY
   pty:data:{id}       event     PTY stdout data (main → renderer)
   pty:exit:{id}       event     PTY process exited (main → renderer)
 
@@ -282,7 +281,7 @@ Service in main process. Shells out to `git` via `execFile`:
 - `branchExists(repoPath, branch)` — checks `refs/heads/<branch>`
 
 **Worktree operations:**
-- `createWorktree(repoPath, name, branch, newBranch)` — creates worktree directory, copies `.env` files, returns path. Reuses existing registered worktrees. Rejects new branches that already exist locally.
+- `createWorktree(repoPath, name, branch, newBranch)` — creates worktree directory, copies `.env` files, returns path. Reuses existing registered worktrees (validates branch matches; throws if mismatch). Rejects new branches that already exist locally.
 - `removeWorktree(repoPath, worktreePath, branch?, force?)` — removes worktree directory and optionally deletes local branch (`git branch -d`). Without `force`, fails with `WORKTREE_DIRTY` if worktree has uncommitted changes.
 - `pruneWorktrees(repoPath)` — `git worktree prune`
 
@@ -300,7 +299,6 @@ Each read-only method: try/catch → return null/'' on failure. No error dialogs
 - PTY env inherits `process.env` but strips `CLAUDECODE` to prevent false "nested sessions" detection when Pine is launched from within a Claude Code session
 - When `command` is omitted, spawns `$SHELL` (used by bottom shells)
 - `destroy()` sends SIGHUP, then SIGKILL after 3s timeout
-- `reattach(ptyId, webContents)` updates renderer reference + SIGWINCH to trigger TUI redraw
 - Process exit sends `pty:exit:{id}` event → renderer updates agent status to dead (or removes bottom shell)
 - `destroyAll()` called on `before-quit` — sends SIGKILL to all PTYs immediately (no grace period, since Electron is exiting)
 
