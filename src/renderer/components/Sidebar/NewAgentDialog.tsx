@@ -1,8 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import type { SessionInfo, SessionMessage } from '../../store/types'
+import { UUID_RE } from '../../../shared/constants'
 import styles from './NewAgentDialog.module.css'
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function timeAgo(ms: number): string {
   const sec = Math.floor((Date.now() - ms) / 1000)

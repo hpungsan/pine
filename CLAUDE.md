@@ -11,10 +11,12 @@ docs/BACKLOG.md          — Deferred features, Phase 2/3
 dev/BUILD.md             — Build & rebuild notes
 src/
   shared/
+    constants.ts         — Shared constants (UUID_RE)
     ipc-channels.ts      — IPC channel name constants
   main/
     index.ts             — App lifecycle, window, menu bar (Terminal menu)
     ipc.ts               — IPC handler registry (PTY, state, git, project)
+    session-utils.ts     — Pure functions for session path encoding, JSONL parsing
     pty-manager.ts       — PTY spawn/write/resize/destroy/reattach
     git-service.ts       — Read-only git operations (branch, remote, root)
   preload/
@@ -66,6 +68,7 @@ src/
 bun install && bun run rebuild   # First-time setup
 bun run dev                      # Run in development
 bun run build                    # Production build check
+bun test                         # Run unit tests
 ```
 
 ## Key Concepts

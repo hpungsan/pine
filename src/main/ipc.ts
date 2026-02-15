@@ -1,11 +1,19 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
-import { join, resolve } from 'path'
+import { join } from 'path'
 import { homedir } from 'os'
 import { mkdir, writeFile, readFile, readdir, stat, open, rename, unlink, access } from 'fs/promises'
 import { mkdirSync, writeFileSync } from 'fs'
 import { IPC } from '../shared/ipc-channels'
+import { UUID_RE } from '../shared/constants'
 import { PtyManager } from './pty-manager'
 import { GitService } from './git-service'
+import {
+  safeProjectPath,
+  claudeSessionDir,
+  claudeSessionFile,
+  extractFirstUserMessage,
+  extractPreviewMessages,
+} from './session-utils'
 
 const ptyManager = new PtyManager()
 const gitService = new GitService()
@@ -13,15 +21,6 @@ const STATE_DIR = join(homedir(), '.pine')
 const PROJECTS_DIR = join(STATE_DIR, 'projects')
 const STATE_FILE = join(STATE_DIR, 'state.json')
 const STATE_TMP = join(STATE_DIR, 'state.json.tmp')
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-function safeProjectPath(id: string): string {
-  if (!UUID_RE.test(id)) throw new Error('Invalid project id')
-  const file = resolve(PROJECTS_DIR, `${id}.json`)
-  if (!file.startsWith(PROJECTS_DIR + '/')) throw new Error('Invalid project id')
-  return file
-}
 
 export function getPtyManager(): PtyManager {
   return ptyManager
@@ -96,7 +95,7 @@ export function registerIpcHandlers(): void {
 
   // ── Per-project persistence ──
   ipcMain.handle(IPC.PROJECT_SAVE, async (_e, id: string, data: unknown) => {
-    const file = safeProjectPath(id)
+    const file = safeProjectPath(PROJECTS_DIR, id)
     await mkdir(PROJECTS_DIR, { recursive: true })
     const tmp = file + '.tmp'
     await writeFile(tmp, JSON.stringify(data, null, 2), 'utf-8')
@@ -105,7 +104,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.on(IPC.PROJECT_SAVE_SYNC, (event, id: string, data: unknown) => {
     try {
-      const file = safeProjectPath(id)
+      const file = safeProjectPath(PROJECTS_DIR, id)
       mkdirSync(PROJECTS_DIR, { recursive: true })
       writeFileSync(file, JSON.stringify(data, null, 2), 'utf-8')
       event.returnValue = true
@@ -116,7 +115,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC.PROJECT_LOAD, async (_e, id: string) => {
     try {
-      const file = safeProjectPath(id)
+      const file = safeProjectPath(PROJECTS_DIR, id)
       const raw = await readFile(file, 'utf-8')
       return JSON.parse(raw)
     } catch {
@@ -126,7 +125,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC.PROJECT_DELETE, async (_e, id: string) => {
     try {
-      const file = safeProjectPath(id)
+      const file = safeProjectPath(PROJECTS_DIR, id)
       await unlink(file)
     } catch {
       // File may not exist, that's fine
@@ -145,8 +144,7 @@ export function registerIpcHandlers(): void {
 
   // List Claude Code session files for a project directory.
   ipcMain.handle(IPC.APP_LIST_CLAUDE_SESSIONS, async (_e, projectPath: string) => {
-    const encoded = '-' + projectPath.split('/').filter(Boolean).join('-')
-    const dir = join(homedir(), '.claude', 'projects', encoded)
+    const dir = claudeSessionDir(projectPath)
     try {
       const entries = await readdir(dir, { withFileTypes: true })
       const results: Array<{ sessionId: string; lastModified: number; sizeBytes: number; firstMessage: string | null }> = []
@@ -164,21 +162,7 @@ export function registerIpcHandlers(): void {
             const buf = Buffer.alloc(8192)
             const { bytesRead } = await fh.read(buf, 0, 8192, 0)
             const chunk = buf.toString('utf-8', 0, bytesRead)
-            for (const line of chunk.split('\n')) {
-              if (!line.trim()) continue
-              try {
-                const obj = JSON.parse(line)
-                if (obj.type === 'user' && obj.message?.content) {
-                  const text = typeof obj.message.content === 'string'
-                    ? obj.message.content
-                    : Array.isArray(obj.message.content)
-                    ? obj.message.content.map((b: { text?: string }) => b.text ?? '').join('')
-                    : ''
-                  firstMessage = text.replace(/\s+/g, ' ').trim().slice(0, 80)
-                  break
-                }
-              } catch { /* skip malformed lines */ }
-            }
+            firstMessage = extractFirstUserMessage(chunk)
           } finally {
             await fh.close()
           }
@@ -195,43 +179,14 @@ export function registerIpcHandlers(): void {
   // Preview a Claude Code session — read first 512KB, extract user/assistant messages.
   ipcMain.handle(IPC.APP_PREVIEW_CLAUDE_SESSION, async (_e, projectPath: string, sessionId: string) => {
     if (!UUID_RE.test(sessionId)) return []
-    const encoded = '-' + projectPath.split('/').filter(Boolean).join('-')
-    const filePath = join(homedir(), '.claude', 'projects', encoded, `${sessionId}.jsonl`)
+    const filePath = claudeSessionFile(projectPath, sessionId)
     try {
       const fh = await open(filePath, 'r')
       try {
         const buf = Buffer.alloc(524288)
         const { bytesRead } = await fh.read(buf, 0, 524288, 0)
         const chunk = buf.toString('utf-8', 0, bytesRead)
-        const messages: Array<{ role: 'user' | 'assistant'; text: string }> = []
-        for (const line of chunk.split('\n')) {
-          if (!line.trim()) continue
-          try {
-            const obj = JSON.parse(line)
-            if (obj.type === 'user' && obj.message?.content) {
-              // Skip tool-result messages — only keep actual human input
-              if (Array.isArray(obj.message.content) && obj.message.content.every((b: { type?: string }) => b.type === 'tool_result')) continue
-              const text = typeof obj.message.content === 'string'
-                ? obj.message.content
-                : Array.isArray(obj.message.content)
-                ? obj.message.content.filter((b: { type?: string }) => b.type === 'text').map((b: { text?: string }) => b.text ?? '').join('')
-                : ''
-              if (text.trim()) {
-                messages.push({ role: 'user', text: text.replace(/\s+/g, ' ').trim().slice(0, 200) })
-              }
-            } else if (obj.type === 'assistant' && obj.message?.content) {
-              const text = typeof obj.message.content === 'string'
-                ? obj.message.content
-                : Array.isArray(obj.message.content)
-                ? obj.message.content.filter((b: { type?: string }) => b.type === 'text').map((b: { text?: string }) => b.text ?? '').join('')
-                : ''
-              if (text.trim()) {
-                messages.push({ role: 'assistant', text: text.replace(/\s+/g, ' ').trim().slice(0, 200) })
-              }
-            }
-          } catch { /* skip malformed lines */ }
-        }
-        return messages.slice(0, 50)
+        return extractPreviewMessages(chunk)
       } finally {
         await fh.close()
       }
@@ -243,8 +198,7 @@ export function registerIpcHandlers(): void {
   // Delete a Claude Code session file from disk.
   ipcMain.handle(IPC.APP_DELETE_CLAUDE_SESSION, async (_e, projectPath: string, sessionId: string) => {
     if (!UUID_RE.test(sessionId)) return
-    const encoded = '-' + projectPath.split('/').filter(Boolean).join('-')
-    const file = join(homedir(), '.claude', 'projects', encoded, `${sessionId}.jsonl`)
+    const file = claudeSessionFile(projectPath, sessionId)
     try {
       await unlink(file)
     } catch (err: unknown) {
@@ -253,11 +207,9 @@ export function registerIpcHandlers(): void {
   })
 
   // Check if a Claude Code session file exists on disk.
-  // Session files live at ~/.claude/projects/-<path-with-dashes>/<sessionId>.jsonl
   ipcMain.handle(IPC.APP_CLAUDE_SESSION_EXISTS, async (_e, projectPath: string, sessionId: string) => {
     if (!UUID_RE.test(sessionId)) return false
-    const encoded = '-' + projectPath.split('/').filter(Boolean).join('-')
-    const file = join(homedir(), '.claude', 'projects', encoded, `${sessionId}.jsonl`)
+    const file = claudeSessionFile(projectPath, sessionId)
     try {
       await access(file)
       return true

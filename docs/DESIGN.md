@@ -287,7 +287,7 @@ Each method: try/catch → return null/'' on failure. No error dialogs from main
   - The lookup uses `workspace.path` (= git root), not `agent.cwd`, because Claude Code resolves its project path to the git root regardless of launch CWD.
 - **Session listing**: `app:list-claude-sessions` reads `.jsonl` files from `~/.claude/projects/<encoded>/`, filters to UUID-named files (skips subdirectories/subagent sessions), reads first 8KB of each file to extract the first user message, returns results sorted by mtime desc. CC-specific knowledge is contained entirely in `ipc.ts`.
 - **Session preview**: `app:preview-claude-session` reads the first 512KB of a session file, extracts user/assistant message pairs (200 chars each, whitespace-normalized), skipping tool-use and tool-result turns. Returns `SessionMessage[]`. Used by the import dialog's side panel.
-- **Import edge case**: If a user pastes a UUID from a different project, `claudeSessionExists()` checks the current project's encoded path only — returns false and spawns with `--session-id`. This works because Claude Code sessions are project-scoped (same UUID can exist under different project paths). If Claude Code ever adds global session uniqueness, this would error with "session ID already in use." Accepted for v1.
+- **Import edge case**: If a user pastes a UUID from a different project, `claudeSessionExists()` checks the current project's encoded path only — returns false and the import dialog blocks the import. Switch to the correct workspace (project) to import that session ID.
 - `--session-id` is for new sessions only (errors if session already exists). `--resume` loads an existing session.
 - No stdout parsing — Pine owns the session ID before the process starts
 
@@ -302,6 +302,12 @@ Pine | Edit | View | Terminal | Window
                       ├── Toggle Terminal  ⌘J
                       └── New Terminal
 ```
+
+---
+
+## Testing
+
+Pure logic extracted from IPC handlers into `session-utils.ts` is tested with `bun test`. Tests live in `__tests__/` directories next to their source modules. The CI workflow runs `tsc --noEmit` and `bun test` on every push and PR. `@types/bun` provides type declarations for `bun:test`.
 
 ---
 
