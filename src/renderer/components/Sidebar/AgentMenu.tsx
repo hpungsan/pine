@@ -6,12 +6,13 @@ import styles from './AgentMenu.module.css'
 interface AgentMenuProps {
   agent: Agent
   triggerClassName: string
+  onRename: () => void
   onStop: () => void
   onRemove: () => void
   onCopySessionId: () => void
 }
 
-export function AgentMenu({ agent, triggerClassName, onStop, onRemove, onCopySessionId }: AgentMenuProps) {
+export function AgentMenu({ agent, triggerClassName, onRename, onStop, onRemove, onCopySessionId }: AgentMenuProps) {
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -94,6 +95,13 @@ export function AgentMenu({ agent, triggerClassName, onStop, onRemove, onCopySes
           role="menu"
           onKeyDown={handleKeyNav}
         >
+          <button
+            className={styles.menuItem}
+            role="menuitem"
+            onClick={(e) => { e.stopPropagation(); close(); onRename() }}
+          >
+            Rename
+          </button>
           {agent.status === 'alive' && (
             <button
               className={`${styles.menuItem} ${styles.menuItemDanger}`}

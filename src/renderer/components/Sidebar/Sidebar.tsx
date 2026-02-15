@@ -279,6 +279,7 @@ export function Sidebar() {
                       <AgentMenu
                         agent={agent}
                         triggerClassName={styles.overflowBtn}
+                        onRename={() => setEditingId(agent.id)}
                         onStop={() => stopAgent(agent.id)}
                         onRemove={() => handleRemoveAgent(agent.id, agent.name)}
                         onCopySessionId={() => navigator.clipboard.writeText(agent.sessionId)}
