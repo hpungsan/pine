@@ -281,7 +281,7 @@ Each method: try/catch → return null/'' on failure. No error dialogs from main
 ### Session Management
 
 - **New agent**: Pine generates UUID → spawns `claude --session-id <uuid>` → stores UUID in state
-- **Import agent**: Creates agent with user-provided session ID, `status: 'dead'`, no PTY spawn. On click, normal resume flow handles it. If the pasted UUID doesn't exist on disk, `claudeSessionExists` returns false → spawns with `--session-id` (fresh session).
+- **Import agent**: Creates agent with user-provided session ID, `status: 'dead'`, no PTY spawn. On click, normal resume flow handles it. The import dialog requires the session to exist on disk — UUIDs that don't match an existing `.jsonl` file are rejected with "Session not found on disk".
 - **Resume agent**: checks if session file exists on disk (`~/.claude/projects/<encoded-path>/<sessionId>.jsonl`). If yes, spawns `claude --resume <sessionId>`. If no (agent was created but user never sent a message), spawns `claude --session-id <sessionId>` to start fresh.
   - **NOTE:** The encoded path (e.g., `-Users-foo-myproject`) is derived by mirroring Claude Code's internal project path encoding. This is a brittle coupling — if Claude Code changes its encoding scheme, the existence check silently returns false and falls back to `--session-id`, which then errors with "session ID already in use." See: https://github.com/anthropics/claude-code/issues/5524
   - The lookup uses `workspace.path` (= git root), not `agent.cwd`, because Claude Code resolves its project path to the git root regardless of launch CWD.

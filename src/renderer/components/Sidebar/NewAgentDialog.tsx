@@ -37,6 +37,7 @@ export function NewAgentDialog({ defaultName, workspacePath, existingSessionIds,
   const [previewId, setPreviewId] = useState<string | null>(null)
   const [previewMessages, setPreviewMessages] = useState<SessionMessage[]>([])
   const [previewLoading, setPreviewLoading] = useState(false)
+  const [sessionExists, setSessionExists] = useState<boolean | null>(null)
 
   const nameRef = useRef(name)
   nameRef.current = name
@@ -46,11 +47,27 @@ export function NewAgentDialog({ defaultName, workspacePath, existingSessionIds,
   sessionIdRef.current = sessionId
   const selectedRef = useRef(selectedSessionId)
   selectedRef.current = selectedSessionId
+  const sessionExistsRef = useRef(sessionExists)
+  sessionExistsRef.current = sessionExists
 
   const isValidUUID = UUID_RE.test(sessionId)
   const isDuplicate = isValidUUID && existingSessionIds.has(sessionId)
-  const activeSessionId = sessionId.length > 0 ? (isValidUUID && !isDuplicate ? sessionId : null) : selectedSessionId
+  const pastedValid = sessionId.length > 0 && isValidUUID && !isDuplicate && sessionExists === true
+  const activeSessionId = sessionId.length > 0 ? (pastedValid ? sessionId : null) : selectedSessionId
   const canImport = activeSessionId !== null && name.trim().length > 0
+
+  // Check if pasted session exists on disk
+  useEffect(() => {
+    if (!isValidUUID || isDuplicate || sessionId.length === 0) {
+      setSessionExists(null)
+      return
+    }
+    let cancelled = false
+    window.api.app.claudeSessionExists(workspacePath, sessionId)
+      .then((exists) => { if (!cancelled) setSessionExists(exists) })
+      .catch(() => { if (!cancelled) setSessionExists(false) })
+    return () => { cancelled = true }
+  }, [sessionId, isValidUUID, isDuplicate, workspacePath])
 
   // Load sessions when switching to import tab
   useEffect(() => {
@@ -102,8 +119,8 @@ export function NewAgentDialog({ defaultName, workspacePath, existingSessionIds,
           if (trimmed) onConfirm(trimmed)
         } else {
           const pastedId = sessionIdRef.current
-          const pastedValid = UUID_RE.test(pastedId) && !existingSessionIds.has(pastedId)
-          const sid = pastedId.length > 0 ? (pastedValid ? pastedId : null) : selectedRef.current
+          const pastedOk = UUID_RE.test(pastedId) && !existingSessionIds.has(pastedId) && sessionExistsRef.current === true
+          const sid = pastedId.length > 0 ? (pastedOk ? pastedId : null) : selectedRef.current
           if (trimmed && sid) onImport(trimmed, sid)
         }
       }
@@ -160,9 +177,9 @@ export function NewAgentDialog({ defaultName, workspacePath, existingSessionIds,
             <>
               <label className={styles.label}>Session ID</label>
               <input
-                className={`${styles.input} ${styles.pasteInput} ${sessionId.length > 0 ? (isDuplicate ? styles.pasteInvalid : isValidUUID ? styles.pasteValid : styles.pasteInvalid) : ''}`}
+                className={`${styles.input} ${styles.pasteInput} ${sessionId.length > 0 ? (isDuplicate ? styles.pasteInvalid : isValidUUID ? (sessionExists === true ? styles.pasteValid : sessionExists === false ? styles.pasteInvalid : '') : styles.pasteInvalid) : ''}`}
                 value={sessionId}
-                onChange={(e) => { setSessionId(e.target.value.trim()); setSelectedSessionId(null) }}
+                onChange={(e) => { setSessionId(e.target.value.trim().toLowerCase()); setSelectedSessionId(null); setSessionExists(null) }}
                 placeholder="Paste UUID..."
                 autoFocus
               />
@@ -171,6 +188,15 @@ export function NewAgentDialog({ defaultName, workspacePath, existingSessionIds,
               )}
               {sessionId.length > 0 && !isValidUUID && (
                 <span className={styles.helperText}>Invalid UUID format</span>
+              )}
+              {isValidUUID && !isDuplicate && sessionExists === null && (
+                <span className={styles.helperText}>Checking…</span>
+              )}
+              {isValidUUID && !isDuplicate && sessionExists === false && (
+                <span className={styles.helperText}>Session not found on disk</span>
+              )}
+              {isValidUUID && !isDuplicate && sessionExists === true && (
+                <span className={styles.helperTextValid}>Session found</span>
               )}
 
               <label className={styles.label}>Sessions</label>

@@ -255,6 +255,7 @@ export function registerIpcHandlers(): void {
   // Check if a Claude Code session file exists on disk.
   // Session files live at ~/.claude/projects/-<path-with-dashes>/<sessionId>.jsonl
   ipcMain.handle(IPC.APP_CLAUDE_SESSION_EXISTS, async (_e, projectPath: string, sessionId: string) => {
+    if (!UUID_RE.test(sessionId)) return false
     const encoded = '-' + projectPath.split('/').filter(Boolean).join('-')
     const file = join(homedir(), '.claude', 'projects', encoded, `${sessionId}.jsonl`)
     try {
