@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import styles from './ConfirmDialog.module.css'
 
 interface Props {
@@ -8,9 +8,11 @@ interface Props {
   onConfirm: () => void
   onCancel: () => void
   destructive?: boolean
+  checkbox?: { label: string; defaultChecked?: boolean; onChange: (checked: boolean) => void }
 }
 
-export function ConfirmDialog({ title, message, confirmLabel = 'Delete', onConfirm, onCancel, destructive = false }: Props) {
+export function ConfirmDialog({ title, message, confirmLabel = 'Delete', onConfirm, onCancel, destructive = false, checkbox }: Props) {
+  const [checked, setChecked] = useState(checkbox?.defaultChecked ?? false)
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
     if (e.key === 'Escape') onCancel()
     if (e.key === 'Enter') onConfirm()
@@ -26,6 +28,16 @@ export function ConfirmDialog({ title, message, confirmLabel = 'Delete', onConfi
       <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
         <div className={styles.title}>{title}</div>
         <div className={styles.message}>{message}</div>
+        {checkbox && (
+          <label className={`${styles.checkbox} ${checked ? styles.checkboxChecked : ''}`}>
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={(e) => { setChecked(e.target.checked); checkbox.onChange(e.target.checked) }}
+            />
+            {checkbox.label}
+          </label>
+        )}
         <div className={styles.actions}>
           <button className={styles.cancelBtn} onClick={onCancel}>Cancel</button>
           <button

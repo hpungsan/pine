@@ -67,12 +67,19 @@ export interface BottomShell {
   ptyId: string
 }
 
+export interface ConfirmDialogCheckbox {
+  label: string
+  defaultChecked?: boolean
+  onChange: (checked: boolean) => void
+}
+
 export interface ConfirmDialogState {
   title: string
   message: string
   confirmLabel: string
   destructive: boolean
   onConfirm: () => void
+  checkbox?: ConfirmDialogCheckbox
 }
 
 export interface AppState {
@@ -120,7 +127,7 @@ export interface AppState {
 
   // Agent actions
   addAgent: (workspaceId: string, name: string, cwd?: string) => Promise<void>
-  removeAgent: (agentId: string) => void
+  removeAgent: (agentId: string, deleteSession?: boolean) => void
   renameAgent: (agentId: string, name: string) => void
   resumeAgent: (agentId: string) => Promise<void>
   setActiveAgent: (agentId: string | null) => void

@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react'
+import { useState, useCallback, useMemo, useRef } from 'react'
 import { useAppStore } from '../../store/app-store'
 import { AgentMenu } from './AgentMenu'
 import { NewAgentDialog } from './NewAgentDialog'
@@ -55,13 +55,20 @@ export function Sidebar() {
     }
   }, [resumeAgent, reattachAgent, setActiveAgent])
 
+  const deleteSessionRef = useRef(false)
+
   const handleRemoveAgent = useCallback((agentId: string, agentName: string) => {
+    deleteSessionRef.current = false
     showConfirmDialog({
       title: 'Remove Agent',
       message: `Remove agent "${agentName}"? This will kill the process if running.`,
       confirmLabel: 'Remove',
       destructive: true,
-      onConfirm: () => { removeAgent(agentId); dismissConfirmDialog() },
+      checkbox: {
+        label: 'Also delete session data',
+        onChange: (checked) => { deleteSessionRef.current = checked },
+      },
+      onConfirm: () => { removeAgent(agentId, deleteSessionRef.current); dismissConfirmDialog() },
     })
   }, [removeAgent, showConfirmDialog, dismissConfirmDialog])
 
@@ -346,6 +353,7 @@ export function Sidebar() {
           message={confirmDialog.message}
           confirmLabel={confirmDialog.confirmLabel}
           destructive={confirmDialog.destructive}
+          checkbox={confirmDialog.checkbox}
           onConfirm={confirmDialog.onConfirm}
           onCancel={dismissConfirmDialog}
         />

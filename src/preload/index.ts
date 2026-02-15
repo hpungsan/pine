@@ -68,6 +68,8 @@ const api = {
       ipcRenderer.invoke(IPC.APP_LIST_CLAUDE_SESSIONS, projectPath) as Promise<Array<{ sessionId: string; lastModified: number; sizeBytes: number; firstMessage: string | null }>>,
     previewClaudeSession: (projectPath: string, sessionId: string) =>
       ipcRenderer.invoke(IPC.APP_PREVIEW_CLAUDE_SESSION, projectPath, sessionId) as Promise<Array<{ role: 'user' | 'assistant'; text: string }>>,
+    deleteClaudeSession: (projectPath: string, sessionId: string) =>
+      ipcRenderer.invoke(IPC.APP_DELETE_CLAUDE_SESSION, projectPath, sessionId) as Promise<void>,
     getHomeDir: () => homedir(),
   },
 

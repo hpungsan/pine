@@ -192,7 +192,7 @@ export function registerIpcHandlers(): void {
     }
   })
 
-  // Preview a Claude Code session — read first 64KB, extract user/assistant messages.
+  // Preview a Claude Code session — read first 512KB, extract user/assistant messages.
   ipcMain.handle(IPC.APP_PREVIEW_CLAUDE_SESSION, async (_e, projectPath: string, sessionId: string) => {
     if (!UUID_RE.test(sessionId)) return []
     const encoded = '-' + projectPath.split('/').filter(Boolean).join('-')
@@ -200,8 +200,8 @@ export function registerIpcHandlers(): void {
     try {
       const fh = await open(filePath, 'r')
       try {
-        const buf = Buffer.alloc(65536)
-        const { bytesRead } = await fh.read(buf, 0, 65536, 0)
+        const buf = Buffer.alloc(524288)
+        const { bytesRead } = await fh.read(buf, 0, 524288, 0)
         const chunk = buf.toString('utf-8', 0, bytesRead)
         const messages: Array<{ role: 'user' | 'assistant'; text: string }> = []
         for (const line of chunk.split('\n')) {
@@ -209,12 +209,16 @@ export function registerIpcHandlers(): void {
           try {
             const obj = JSON.parse(line)
             if (obj.type === 'user' && obj.message?.content) {
+              // Skip tool-result messages — only keep actual human input
+              if (Array.isArray(obj.message.content) && obj.message.content.every((b: { type?: string }) => b.type === 'tool_result')) continue
               const text = typeof obj.message.content === 'string'
                 ? obj.message.content
                 : Array.isArray(obj.message.content)
-                ? obj.message.content.map((b: { text?: string }) => b.text ?? '').join('')
+                ? obj.message.content.filter((b: { type?: string }) => b.type === 'text').map((b: { text?: string }) => b.text ?? '').join('')
                 : ''
-              messages.push({ role: 'user', text: text.replace(/\s+/g, ' ').trim().slice(0, 200) })
+              if (text.trim()) {
+                messages.push({ role: 'user', text: text.replace(/\s+/g, ' ').trim().slice(0, 200) })
+              }
             } else if (obj.type === 'assistant' && obj.message?.content) {
               const text = typeof obj.message.content === 'string'
                 ? obj.message.content
@@ -227,12 +231,24 @@ export function registerIpcHandlers(): void {
             }
           } catch { /* skip malformed lines */ }
         }
-        return messages
+        return messages.slice(0, 50)
       } finally {
         await fh.close()
       }
     } catch {
       return []
+    }
+  })
+
+  // Delete a Claude Code session file from disk.
+  ipcMain.handle(IPC.APP_DELETE_CLAUDE_SESSION, async (_e, projectPath: string, sessionId: string) => {
+    if (!UUID_RE.test(sessionId)) return
+    const encoded = '-' + projectPath.split('/').filter(Boolean).join('-')
+    const file = join(homedir(), '.claude', 'projects', encoded, `${sessionId}.jsonl`)
+    try {
+      await unlink(file)
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
     }
   })
 

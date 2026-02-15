@@ -496,7 +496,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     debouncedSave()
   },
 
-  removeAgent: (agentId) => {
+  removeAgent: (agentId, deleteSession) => {
     const state = get()
     const found = findAgent(state.workspaces, agentId)
     if (!found) return
@@ -506,6 +506,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (unsub) { unsub(); exitUnsubs.delete(agentId) }
 
     if (found.agent.ptyId) window.api.pty.destroy(found.agent.ptyId)
+
+    // Delete session file if requested
+    if (deleteSession && state.projectPath) {
+      window.api.app.deleteClaudeSession(state.projectPath, found.agent.sessionId).catch(() => {})
+    }
 
     const workspaces = state.workspaces.map((ws) => ({
       ...ws,

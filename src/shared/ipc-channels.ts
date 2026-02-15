@@ -30,6 +30,7 @@ export const IPC = {
   APP_CLAUDE_SESSION_EXISTS: 'app:claude-session-exists',
   APP_LIST_CLAUDE_SESSIONS: 'app:list-claude-sessions',
   APP_PREVIEW_CLAUDE_SESSION: 'app:preview-claude-session',
+  APP_DELETE_CLAUDE_SESSION: 'app:delete-claude-session',
 
   // Menu actions
   MENU_TOGGLE_TERMINAL: 'menu:toggle-terminal',
