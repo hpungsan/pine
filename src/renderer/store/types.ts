@@ -100,6 +100,7 @@ export interface AppState {
   projectName: string | null
   projectPath: string | null
   projectRemote: string | null
+  projectIsGit: boolean
   workspaces: Workspace[]
   activeAgentId: string | null
 
@@ -123,7 +124,7 @@ export interface AppState {
 
   // Workspace actions (replaces group actions)
   addWorkspace: (name: string) => Promise<void>
-  addWorktree: (name: string, branch: string, newBranch: boolean) => Promise<void>
+  addWorktree: (name: string, branch: string, newBranch: boolean) => Promise<boolean>
   removeWorkspace: (workspaceId: string, removeFromDisk?: boolean) => void
   renameWorkspace: (workspaceId: string, name: string) => void
   toggleWorkspaceCollapsed: (workspaceId: string) => void

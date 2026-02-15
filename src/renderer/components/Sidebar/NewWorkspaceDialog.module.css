@@ -158,7 +158,7 @@
   cursor: pointer;
   font-family: var(--font-mono);
 }
-.branchItem:hover { background: var(--surface-hover); }
+.branchItem:hover { background: var(--surface-3); }
 
 .branchItemSelected {
   background: var(--accent-primary-glow);

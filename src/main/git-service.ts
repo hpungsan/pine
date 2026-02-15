@@ -1,6 +1,6 @@
 import { execFile } from 'child_process'
 import { existsSync } from 'fs'
-import { copyFile, mkdir, readdir } from 'fs/promises'
+import { copyFile, readdir } from 'fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'path'
 
 function git(args: string[], cwd: string): Promise<string> {
@@ -74,20 +74,14 @@ function ensureWithinParent(parentDir: string, candidatePath: string): void {
   }
 }
 
-const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'out', '.next'])
-
-async function copyEnvFiles(dir: string, destRoot: string, srcRoot: string): Promise<void> {
+async function copyEnvFiles(srcRoot: string, destRoot: string): Promise<void> {
   try {
-    const entries = await readdir(dir, { withFileTypes: true })
+    const entries = await readdir(srcRoot, { withFileTypes: true })
     for (const entry of entries) {
-      if (entry.isDirectory() && !SKIP_DIRS.has(entry.name)) {
-        await copyEnvFiles(join(dir, entry.name), destRoot, srcRoot)
-      } else if (entry.isFile() && entry.name.startsWith('.env')) {
-        const rel = relative(srcRoot, join(dir, entry.name))
-        const dest = join(destRoot, rel)
+      if (entry.isFile() && entry.name.startsWith('.env')) {
+        const dest = join(destRoot, entry.name)
         if (!existsSync(dest)) {
-          await mkdir(dirname(dest), { recursive: true }).catch(() => {})
-          await copyFile(join(dir, entry.name), dest).catch(() => {})
+          await copyFile(join(srcRoot, entry.name), dest).catch(() => {})
         }
       }
     }
@@ -260,7 +254,7 @@ export class GitService {
       await git(['pull', '--ff-only'], worktreePath).catch(() => {})
     }
 
-    await copyEnvFiles(repoPath, worktreePath, repoPath)
+    await copyEnvFiles(repoPath, worktreePath)
 
     return worktreePath
   }

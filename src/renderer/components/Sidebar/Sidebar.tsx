@@ -11,7 +11,7 @@ export function Sidebar() {
   const activeProjectId = useAppStore((s) => s.activeProjectId)
   const projectName = useAppStore((s) => s.projectName)
   const projectPath = useAppStore((s) => s.projectPath)
-  const projectRemote = useAppStore((s) => s.projectRemote)
+  const projectIsGit = useAppStore((s) => s.projectIsGit)
   const workspaces = useAppStore((s) => s.workspaces)
   const activeAgentId = useAppStore((s) => s.activeAgentId)
   const openProject = useAppStore((s) => s.openProject)
@@ -370,15 +370,15 @@ export function Sidebar() {
       {showNewWorkspace && (
         <NewWorkspaceDialog
           defaultName={`Workspace ${workspaces.length + 1}`}
-          isGitRepo={projectRemote !== null || workspaces.some((ws) => ws.branch !== '')}
+          isGitRepo={projectIsGit}
           projectPath={projectPath ?? ''}
           onConfirmBase={(name) => {
             useAppStore.getState().addWorkspace(name)
             setShowNewWorkspace(false)
           }}
           onConfirmWorktree={async (name, branch, newBranch) => {
-            await useAppStore.getState().addWorktree(name, branch, newBranch)
-            setShowNewWorkspace(false)
+            const ok = await useAppStore.getState().addWorktree(name, branch, newBranch)
+            if (ok) setShowNewWorkspace(false)
           }}
           onCancel={() => setShowNewWorkspace(false)}
         />

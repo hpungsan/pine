@@ -60,7 +60,11 @@ export function NewWorkspaceDialog({ defaultName, isGitRepo, projectPath, onConf
       const branch = s.branchMode === 'new' ? s.branchName.trim() : s.existingBranch
       if (!branch) return
       setCreating(true)
-      await onConfirmWorktree(trimmedName, branch, s.branchMode === 'new')
+      try {
+        await onConfirmWorktree(trimmedName, branch, s.branchMode === 'new')
+      } finally {
+        setCreating(false)
+      }
     }
   }
 

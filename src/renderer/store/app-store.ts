@@ -161,6 +161,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   projectName: null,
   projectPath: null,
   projectRemote: null,
+  projectIsGit: false,
   workspaces: [],
   activeAgentId: null,
 
@@ -266,6 +267,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       projectName,
       projectPath,
       projectRemote: remote,
+      projectIsGit: isGit,
       workspaces: [defaultWorkspace],
       activeAgentId: null,
     })
@@ -296,6 +298,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     const data = await window.api.project.load(projectId) as ProjectPersistedState | null
     if (!data) return
 
+    const isGit = await window.api.git.isRepo(data.path)
+
     const workspaces: Workspace[] = data.workspaces.map((ws) => ({
       ...ws,
       agents: ws.agents.map((a) => ({
@@ -311,6 +315,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       projectName: data.name,
       projectPath: data.path,
       projectRemote: data.remote,
+      projectIsGit: isGit,
       workspaces,
       activeAgentId: null,
     })
@@ -335,6 +340,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         projectName: null,
         projectPath: null,
         projectRemote: null,
+        projectIsGit: false,
         workspaces: [],
         activeAgentId: null,
       })
@@ -432,7 +438,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     }
 
-    set({ projectRemote: remote, workspaces: merged })
+    set({ projectRemote: remote, projectIsGit: isGit, workspaces: merged })
     debouncedSave()
   },
 
@@ -459,7 +465,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   addWorktree: async (name, branch, newBranch) => {
     const state = get()
-    if (!state.projectPath) return
+    if (!state.projectPath) return false
 
     let worktreePath: string
     try {
@@ -472,7 +478,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         destructive: false,
         onConfirm: () => get().dismissConfirmDialog(),
       })
-      return
+      return false
     }
 
     const actualBranch = await window.api.git.getBranch(worktreePath).catch(() => branch)
@@ -489,6 +495,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     set({ workspaces: [...get().workspaces, workspace] })
     debouncedSave()
+    return true
   },
 
   removeWorkspace: async (workspaceId, removeFromDisk) => {
@@ -921,8 +928,9 @@ export const useAppStore = create<AppState>((set, get) => ({
           })),
         }))
 
-        // Prune stale worktree refs
-        if (projectData.path) {
+        // Prune stale worktree refs + check git status
+        const isGit = projectData.path ? await window.api.git.isRepo(projectData.path) : false
+        if (isGit && projectData.path) {
           window.api.git.pruneWorktrees(projectData.path).catch(() => {})
         }
 
@@ -935,6 +943,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           projectName: projectData.name,
           projectPath: projectData.path,
           projectRemote: projectData.remote,
+          projectIsGit: isGit,
           workspaces,
           activeAgentId: null,
         })
