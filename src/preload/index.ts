@@ -46,6 +46,16 @@ const api = {
       ipcRenderer.invoke(IPC.GIT_GET_BRANCH, cwd) as Promise<string>,
     getRemote: (cwd: string) =>
       ipcRenderer.invoke(IPC.GIT_GET_REMOTE, cwd) as Promise<string | null>,
+    getBranches: (cwd: string) =>
+      ipcRenderer.invoke(IPC.GIT_GET_BRANCHES, cwd) as Promise<string[]>,
+    branchExists: (repoPath: string, branch: string) =>
+      ipcRenderer.invoke(IPC.GIT_BRANCH_EXISTS, repoPath, branch) as Promise<boolean>,
+    createWorktree: (repoPath: string, name: string, branch: string, newBranch: boolean) =>
+      ipcRenderer.invoke(IPC.GIT_CREATE_WORKTREE, repoPath, name, branch, newBranch) as Promise<string>,
+    removeWorktree: (repoPath: string, worktreePath: string, branch?: string, force?: boolean) =>
+      ipcRenderer.invoke(IPC.GIT_REMOVE_WORKTREE, repoPath, worktreePath, branch, force) as Promise<void>,
+    pruneWorktrees: (repoPath: string) =>
+      ipcRenderer.invoke(IPC.GIT_PRUNE_WORKTREES, repoPath) as Promise<void>,
   },
 
   project: {

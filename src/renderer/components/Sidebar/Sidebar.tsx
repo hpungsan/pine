@@ -10,6 +10,8 @@ export function Sidebar() {
   const projects = useAppStore((s) => s.projects)
   const activeProjectId = useAppStore((s) => s.activeProjectId)
   const projectName = useAppStore((s) => s.projectName)
+  const projectPath = useAppStore((s) => s.projectPath)
+  const projectIsGit = useAppStore((s) => s.projectIsGit)
   const workspaces = useAppStore((s) => s.workspaces)
   const activeAgentId = useAppStore((s) => s.activeAgentId)
   const openProject = useAppStore((s) => s.openProject)
@@ -72,20 +74,40 @@ export function Sidebar() {
     })
   }, [removeAgent, showConfirmDialog, dismissConfirmDialog])
 
+  const deleteFromDiskRef = useRef(false)
+
   const handleDeleteWorkspace = useCallback((e: React.MouseEvent, workspaceId: string, workspaceName: string, agentCount: number) => {
     e.stopPropagation()
     if (e.shiftKey) {
       removeWorkspace(workspaceId)
       return
     }
-    showConfirmDialog({
-      title: 'Delete Workspace',
-      message: `Delete workspace "${workspaceName}"${agentCount > 0 ? ` and its ${agentCount} agent${agentCount > 1 ? 's' : ''}` : ''}?`,
-      confirmLabel: 'Delete',
-      destructive: true,
-      onConfirm: () => { removeWorkspace(workspaceId); dismissConfirmDialog() },
-    })
-  }, [removeWorkspace, showConfirmDialog, dismissConfirmDialog])
+    const ws = workspaces.find((w) => w.id === workspaceId)
+    const isWorktree = ws?.type === 'worktree'
+    const agentNote = agentCount > 0 ? ` and its ${agentCount} agent${agentCount > 1 ? 's' : ''}` : ''
+    if (isWorktree) {
+      deleteFromDiskRef.current = false
+      showConfirmDialog({
+        title: 'Remove Workspace',
+        message: `Remove worktree workspace "${workspaceName}"${agentNote}?`,
+        confirmLabel: 'Remove',
+        destructive: false,
+        checkbox: {
+          label: 'Also delete files and sessions from disk',
+          onChange: (checked) => { deleteFromDiskRef.current = checked },
+        },
+        onConfirm: () => { removeWorkspace(workspaceId, deleteFromDiskRef.current); dismissConfirmDialog() },
+      })
+    } else {
+      showConfirmDialog({
+        title: 'Delete Workspace',
+        message: `Delete workspace "${workspaceName}"${agentNote}?`,
+        confirmLabel: 'Delete',
+        destructive: true,
+        onConfirm: () => { removeWorkspace(workspaceId); dismissConfirmDialog() },
+      })
+    }
+  }, [workspaces, removeWorkspace, showConfirmDialog, dismissConfirmDialog])
 
   const handleRemoveProject = useCallback((e: React.MouseEvent, projectId: string, name: string) => {
     e.stopPropagation()
@@ -189,8 +211,13 @@ export function Sidebar() {
                   }}
                   title={workspace.branch}
                 >
-                  &#9095;
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <path d="M5 2v12M5 8c0-3 6-5 6-2" />
+                  </svg>
                 </span>
+              )}
+              {workspace.type === 'worktree' && (
+                <span className={styles.worktreeBadge}>wt</span>
               )}
               {editingId === workspace.id ? (
                 <input
@@ -217,6 +244,9 @@ export function Sidebar() {
                 >
                   {workspace.name}
                 </span>
+              )}
+              {workspace.branchMissing && (
+                <span className={styles.branchMissing} title="Branch no longer exists">!</span>
               )}
               <button
                 className={styles.deleteBtn}
@@ -340,9 +370,15 @@ export function Sidebar() {
       {showNewWorkspace && (
         <NewWorkspaceDialog
           defaultName={`Workspace ${workspaces.length + 1}`}
-          onConfirm={(name) => {
+          isGitRepo={projectIsGit}
+          projectPath={projectPath ?? ''}
+          onConfirmBase={(name) => {
             useAppStore.getState().addWorkspace(name)
             setShowNewWorkspace(false)
+          }}
+          onConfirmWorktree={async (name, branch, newBranch) => {
+            const ok = await useAppStore.getState().addWorktree(name, branch, newBranch)
+            if (ok) setShowNewWorkspace(false)
           }}
           onCancel={() => setShowNewWorkspace(false)}
         />

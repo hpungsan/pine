@@ -57,18 +57,119 @@
   color: var(--text-secondary);
 }
 
-.typeBadge {
-  font-size: var(--text-sm);
-  color: var(--text-primary);
-  background: var(--accent-primary-glow);
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-sm);
-  font-weight: var(--weight-medium);
+.typeToggle {
+  display: flex;
+  gap: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  overflow: hidden;
 }
 
-.typeDisabled {
-  font-size: var(--text-xs);
+.typeButton {
+  padding: var(--space-1) var(--space-4);
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-family: var(--font-ui);
+  cursor: pointer;
+}
+.typeButton:hover { color: var(--text-primary); background: var(--surface-3); }
+
+.typeButtonActive {
+  background: var(--accent-primary-glow);
+  color: var(--text-primary);
+  font-weight: var(--weight-medium);
+}
+.typeButtonActive:hover { background: var(--accent-primary-glow); }
+
+.typeButtonDisabled {
   color: var(--text-tertiary);
+  cursor: not-allowed;
+}
+.typeButtonDisabled:hover { color: var(--text-tertiary); background: none; }
+
+.branchSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+
+/* Branch dropdown select */
+.branchSelect {
+  position: relative;
+}
+
+.branchSelectTrigger {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-3);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-family: var(--font-mono);
+  cursor: pointer;
+  text-align: left;
+}
+.branchSelectTrigger:hover { border-color: var(--text-tertiary); }
+
+.branchSelectValue {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branchSelectChevron {
+  color: var(--text-tertiary);
+  font-size: calc(10px * var(--ui-scale));
+  flex-shrink: 0;
+  margin-left: var(--space-2);
+}
+
+.branchDropdownBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 109;
+}
+
+.branchDropdown {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  right: 0;
+  max-height: 160px;
+  overflow-y: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-lg);
+  z-index: 110;
+}
+
+.branchItem {
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-family: var(--font-mono);
+}
+.branchItem:hover { background: var(--surface-3); }
+
+.branchItemSelected {
+  background: var(--accent-primary-glow);
+  font-weight: var(--weight-medium);
+}
+.branchItemSelected:hover { background: var(--accent-primary-glow); }
+
+.loadingText {
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+  padding: var(--space-2) 0;
 }
 
 .actions {
@@ -102,3 +203,4 @@
   cursor: pointer;
 }
 .confirmBtn:hover { filter: brightness(1.1); }
+.confirmBtn:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }

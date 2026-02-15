@@ -9,6 +9,8 @@ import type {
   BottomShell,
 } from './types'
 
+import { userFacingError } from '../../shared/error-messages'
+
 function findAgent(workspaces: Workspace[], agentId: string): { workspace: Workspace; agent: Agent } | null {
   for (const ws of workspaces) {
     const agent = ws.agents.find((a) => a.id === agentId)
@@ -159,6 +161,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   projectName: null,
   projectPath: null,
   projectRemote: null,
+  projectIsGit: false,
   workspaces: [],
   activeAgentId: null,
 
@@ -224,6 +227,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     const branch = isGit ? await window.api.git.getBranch(projectPath) : ''
     const remote = isGit ? await window.api.git.getRemote(projectPath) : null
 
+    // Prune stale worktree refs
+    if (isGit) {
+      window.api.git.pruneWorktrees(projectPath).catch(() => {})
+    }
+
     const projectId = crypto.randomUUID()
     const projectName = projectPath.split('/').pop() || projectPath
 
@@ -259,6 +267,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       projectName,
       projectPath,
       projectRemote: remote,
+      projectIsGit: isGit,
       workspaces: [defaultWorkspace],
       activeAgentId: null,
     })
@@ -289,6 +298,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     const data = await window.api.project.load(projectId) as ProjectPersistedState | null
     if (!data) return
 
+    const isGit = await window.api.git.isRepo(data.path)
+
     const workspaces: Workspace[] = data.workspaces.map((ws) => ({
       ...ws,
       agents: ws.agents.map((a) => ({
@@ -304,6 +315,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       projectName: data.name,
       projectPath: data.path,
       projectRemote: data.remote,
+      projectIsGit: isGit,
       workspaces,
       activeAgentId: null,
     })
@@ -328,6 +340,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         projectName: null,
         projectPath: null,
         projectRemote: null,
+        projectIsGit: false,
         workspaces: [],
         activeAgentId: null,
       })
@@ -369,25 +382,63 @@ export const useAppStore = create<AppState>((set, get) => ({
     const isGit = await window.api.git.isRepo(state.projectPath)
     const remote = isGit ? await window.api.git.getRemote(state.projectPath) : null
 
-    // Update branches on all base workspaces
+    // Update branches on all workspaces
     const workspaces = await Promise.all(
       state.workspaces.map(async (ws) => {
         if (ws.type === 'base') {
           const branch = isGit ? await window.api.git.getBranch(ws.path) : ''
           return { ...ws, branch }
         }
+        if (ws.type === 'worktree') {
+          const rawBranch = await window.api.git.getBranch(ws.path).catch(() => '')
+          const currentBranch = rawBranch === 'HEAD' ? '' : rawBranch
+          // If we're on a branch, trust it (and avoid incorrectly flagging an old stored branch).
+          if (currentBranch) {
+            return { ...ws, branch: currentBranch, branchMissing: false }
+          }
+          // Detached HEAD: check if the stored branch ref still exists (handles branch deletion).
+          // Treat "HEAD" as "detached/unknown" rather than a branch name.
+          const storedBranch = ws.branch && ws.branch !== 'HEAD' ? ws.branch : ''
+          const branchMissing = storedBranch
+            ? !(await window.api.git.branchExists(state.projectPath!, storedBranch))
+            : false
+          return {
+            ...ws,
+            branch: storedBranch || rawBranch,
+            branchMissing,
+          }
+        }
         return ws
       })
     )
 
-    // Merge fresh workspace state with updated branches
+    // Merge fresh workspace state with updated data
     const freshWorkspaces = get().workspaces
-    const branchMap = new Map(workspaces.map((ws) => [ws.id, ws.branch]))
+    const updateMap = new Map(workspaces.map((ws) => [ws.id, { branch: ws.branch, branchMissing: ws.branchMissing }]))
     const merged = freshWorkspaces.map((ws) => {
-      const updatedBranch = branchMap.get(ws.id)
-      return updatedBranch !== undefined ? { ...ws, branch: updatedBranch } : ws
+      const update = updateMap.get(ws.id)
+      return update !== undefined ? { ...ws, ...update } : ws
     })
-    set({ projectRemote: remote, workspaces: merged })
+
+    // Base workspace guard: warn if branch changed while agents are alive
+    for (const ws of merged) {
+      if (ws.type !== 'base') continue
+      const prev = freshWorkspaces.find((w) => w.id === ws.id)
+      if (!prev || prev.branch === ws.branch || !prev.branch) continue
+      const hasAlive = ws.agents.some((a) => a.status === 'alive')
+      if (hasAlive) {
+        get().showConfirmDialog({
+          title: 'Branch Changed',
+          message: `Workspace "${ws.name}" switched from "${prev.branch}" to "${ws.branch}" while agents are running. Agents may be operating on unexpected code.`,
+          confirmLabel: 'OK',
+          destructive: false,
+          onConfirm: () => get().dismissConfirmDialog(),
+        })
+        break
+      }
+    }
+
+    set({ projectRemote: remote, projectIsGit: isGit, workspaces: merged })
     debouncedSave()
   },
 
@@ -412,7 +463,42 @@ export const useAppStore = create<AppState>((set, get) => ({
     debouncedSave()
   },
 
-  removeWorkspace: (workspaceId) => {
+  addWorktree: async (name, branch, newBranch) => {
+    const state = get()
+    if (!state.projectPath) return false
+
+    let worktreePath: string
+    try {
+      worktreePath = await window.api.git.createWorktree(state.projectPath, name, branch, newBranch)
+    } catch (err) {
+      get().showConfirmDialog({
+        title: 'Failed to create worktree',
+        message: userFacingError(err instanceof Error ? err.message : String(err)),
+        confirmLabel: 'OK',
+        destructive: false,
+        onConfirm: () => get().dismissConfirmDialog(),
+      })
+      return false
+    }
+
+    const actualBranch = await window.api.git.getBranch(worktreePath).catch(() => branch)
+
+    const workspace: Workspace = {
+      id: crypto.randomUUID(),
+      name,
+      type: 'worktree',
+      branch: actualBranch,
+      path: worktreePath,
+      collapsed: false,
+      agents: [],
+      branchIsNew: newBranch,
+    }
+    set({ workspaces: [...get().workspaces, workspace] })
+    debouncedSave()
+    return true
+  },
+
+  removeWorkspace: async (workspaceId, removeFromDisk) => {
     const state = get()
     const ws = state.workspaces.find((w) => w.id === workspaceId)
     if (!ws) return
@@ -424,11 +510,71 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (agent.ptyId) window.api.pty.destroy(agent.ptyId)
     }
 
-    const workspaces = state.workspaces.filter((w) => w.id !== workspaceId)
-    const wasActive = ws.agents.some((a) => a.id === state.activeAgentId)
-    const activeAgentId = wasActive ? null : state.activeAgentId
-    set({ workspaces, activeAgentId })
-    debouncedSave()
+    const doRemoveFromState = () => {
+      const workspaces = get().workspaces.filter((w) => w.id !== workspaceId)
+      const wasActive = ws.agents.some((a) => a.id === get().activeAgentId)
+      const activeAgentId = wasActive ? null : get().activeAgentId
+      set({ workspaces, activeAgentId })
+      debouncedSave()
+    }
+
+    // Clean up worktree directory + sessions
+    if (removeFromDisk && ws.type === 'worktree' && state.projectPath) {
+      // Helper: delete CC sessions for all agents in this workspace
+      const deleteSessions = () => {
+        for (const agent of ws.agents) {
+          const sessionPath = agent.cwd ?? ws.path
+          window.api.app.deleteClaudeSession(sessionPath, agent.sessionId).catch(() => {})
+        }
+      }
+
+      // Only clean up the branch if Pine created it (not an existing user branch)
+      const branchToClean = ws.branchIsNew ? (ws.branch || undefined) : undefined
+
+      try {
+        await window.api.git.removeWorktree(state.projectPath, ws.path, branchToClean)
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        if (msg === 'WORKTREE_DIRTY') {
+          get().showConfirmDialog({
+            title: 'Uncommitted Changes',
+            message: `Workspace "${ws.name}" has uncommitted changes that will be lost. Delete anyway?`,
+            confirmLabel: 'Force Delete',
+            destructive: true,
+            onConfirm: () => {
+              get().dismissConfirmDialog()
+              window.api.git.removeWorktree(state.projectPath!, ws.path, branchToClean, true)
+                .then(() => { deleteSessions(); doRemoveFromState() })
+                .catch((e) => {
+                  const emsg = e instanceof Error ? e.message : String(e)
+                  get().showConfirmDialog({
+                    title: 'Failed to remove worktree',
+                    message: userFacingError(emsg),
+                    confirmLabel: 'OK',
+                    destructive: false,
+                    onConfirm: () => get().dismissConfirmDialog(),
+                  })
+                })
+            },
+          })
+          return
+        }
+        console.warn('Failed to remove worktree:', err)
+        get().showConfirmDialog({
+          title: 'Failed to remove worktree',
+          message: userFacingError(msg),
+          confirmLabel: 'OK',
+          destructive: false,
+          onConfirm: () => get().dismissConfirmDialog(),
+        })
+        return
+      }
+
+      // Sessions deleted only after successful (non-dirty) removal
+      deleteSessions()
+    }
+
+    doRemoveFromState()
   },
 
   renameWorkspace: (workspaceId, name) => {
@@ -703,7 +849,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
 
     // Auto-remove on natural exit
-    const unsub = window.api.pty.onExit(ptyId, () => {
+    const unsub = window.api.pty.onExit(ptyId, (exitCode) => {
+      console.warn(`[bottom-shell] pty exited: ptyId=${ptyId} shellId=${shell.id} name=${shell.name} exitCode=${exitCode}`)
       exitUnsubs.delete(shell.id)
       const s = get()
       const remaining = s.bottomShells.filter((bs) => bs.id !== shell.id)
@@ -781,6 +928,12 @@ export const useAppStore = create<AppState>((set, get) => ({
           })),
         }))
 
+        // Prune stale worktree refs + check git status
+        const isGit = projectData.path ? await window.api.git.isRepo(projectData.path) : false
+        if (isGit && projectData.path) {
+          window.api.git.pruneWorktrees(projectData.path).catch(() => {})
+        }
+
         set({
           theme,
           fontSize,
@@ -790,6 +943,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           projectName: projectData.name,
           projectPath: projectData.path,
           projectRemote: projectData.remote,
+          projectIsGit: isGit,
           workspaces,
           activeAgentId: null,
         })

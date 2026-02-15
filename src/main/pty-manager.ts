@@ -56,7 +56,8 @@ export class PtyManager {
       }
     })
 
-    proc.onExit(({ exitCode }) => {
+    proc.onExit(({ exitCode, signal }) => {
+      console.log(`[pty] exit id=${id} code=${exitCode} signal=${signal ?? 'none'}`)
       if (!instance.webContents.isDestroyed()) {
         instance.webContents.send(`${IPC.PTY_EXIT}:${id}`, exitCode)
       }

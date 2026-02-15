@@ -24,10 +24,16 @@ A **Project** is the top-level container representing a repo or directory. Proje
 
 Agents are organized into **Workspaces** within a project. Workspaces replace the old "Group" concept.
 
-- Each workspace has a type: `base` (default) or `worktree` (not implemented yet)
-- Base workspaces use the project's root path as their working directory
+- Each workspace has a type: `base` or `worktree`
+- **Base** workspaces use the project's root path as their working directory. Branch floats with git (reflects whatever branch is checked out).
+- **Worktree** workspaces get their own directory on disk via `git worktree add`, placed as `{parentDir}/{repoName}-ws-{sanitizedName}`. Branch is locked to the worktree's branch. Agents in a worktree get separate Claude Code session namespaces automatically (because `workspace.path` differs).
+- **Creating a worktree**: User picks "Worktree" type in New Workspace dialog, then chooses "New" (create a new branch off default) or "Existing" (checkout an existing branch via dropdown). "New" rejects if a branch with that name already exists locally (`BRANCH_ALREADY_EXISTS`). The existing-branch dropdown lists local branches plus remote-tracking branches (remote prefix stripped, e.g. `origin/foo` → `foo`); if the selected branch exists only on a remote, Pine creates a local tracking branch before running `git worktree add`. If the worktree directory already exists as a registered git worktree (e.g., previously removed from Pine but kept on disk), it's reused. `.env` files are copied from the repo root to the worktree. Dialog shows "Creating..." loading state during the async operation.
+- **Deleting a worktree**: "Remove Workspace" dialog with an "Also delete worktree directory and session data from disk" checkbox (unchecked by default). When checked, tries `git worktree remove` without `--force` first. If the worktree has uncommitted changes, shows a second confirmation ("Uncommitted Changes — delete anyway?"); force-removes only after explicit user confirmation. Claude Code session files for agents in the workspace are deleted only after successful worktree removal. Local branch cleanup (`git branch -d`) is performed only when Pine created the branch (not when the user selected an existing branch).
+- **Stale worktree pruning**: `git worktree prune` runs on project open/hydration.
+- **Branch missing indicator**: If a worktree is in detached HEAD and its stored branch no longer exists in `refs/heads/`, an amber `!` appears in the sidebar.
+- **Git refresh**: Branch info auto-refreshes on window focus + 10s polling while focused.
 - Workspaces track and display the current git branch
-- Collapsible in the sidebar
+- Collapsible in the sidebar. Worktree workspaces show a `wt` badge.
 
 ### Agents (Tabs)
 
@@ -43,7 +49,7 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - Attached state: **attached** (visible in tab bar) or **detached** (running in background, no tab). `attached` is runtime-only, not persisted — all agents start as attached on load.
 - **Attached** agents appear in the tab bar. Closing a tab **detaches** the agent (hides tab, PTY keeps running) rather than killing it.
 - **Detached** agents show an amber dot in the sidebar. Clicking reattaches them to the tab bar.
-- **Agent overflow menu** (⋮) in the sidebar provides: Stop Agent (kills PTY), Remove (deletes from Pine), Copy Session ID.
+- **Agent overflow menu** (⋮) in the sidebar provides: Rename, Stop Agent (kills PTY), Remove (deletes from Pine), Copy Session ID.
 - "Stop" kills the PTY via `pty.destroy()`. "Remove" kills the PTY and deletes the agent from state entirely (with confirmation dialog). The dialog includes an "Also delete session data" checkbox (unchecked by default) that deletes the `.jsonl` session file from `~/.claude/projects/` when checked.
 
 ### Bottom Panel (Utility Shells)
@@ -91,7 +97,7 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - **Tab bar:** Active agent tabs with close buttons, settings tab. Drag region for window movement.
 - **Main area:** Terminal for the selected agent (vertical Allotment split with bottom panel).
 - **Bottom panel:** Utility shell terminals, hidden by default.
-- **Visual indicators:** Agent status dot in sidebar — green (alive + attached), amber (alive + detached), gray (dead). Git branch badge on workspaces. Overflow menu (⋮) per agent.
+- **Visual indicators:** Agent status dot in sidebar — green (alive + attached), amber (alive + detached), gray (dead). Clickable git branch icon on workspaces (expands to show branch name). `WT` badge on worktree workspaces. Overflow menu (⋮) per agent.
 
 ### Data Model
 
@@ -116,8 +122,10 @@ Workspace
   ├── name: string
   ├── type: 'base' | 'worktree'
   ├── branch: string            — current git branch, '' if non-git
-  ├── path: string              — = project.path for base
+  ├── path: string              — project root (base) or worktree dir (worktree)
   ├── collapsed: boolean
+  ├── branchMissing?: boolean   — worktree only: true when branch no longer exists
+  ├── branchIsNew?: boolean     — worktree only: true when Pine created the branch (vs selecting existing)
   └── agents: Agent[]
 
 Agent
@@ -210,7 +218,6 @@ PTY channels:
   pty:resize          send      Resize PTY (cols, rows)
   pty:destroy         send      Kill PTY (SIGHUP → SIGKILL)
   pty:list            invoke    List all live PTY IDs
-  pty:reattach        invoke    Reattach renderer to existing PTY
   pty:data:{id}       event     PTY stdout data (main → renderer)
   pty:exit:{id}       event     PTY process exited (main → renderer)
 
@@ -220,10 +227,15 @@ State channels:
   state:load          invoke    Load global state from disk
 
 Git channels:
-  git:is-repo         invoke    Check if directory is inside a git repo
-  git:get-root        invoke    Get git repo root (--show-toplevel)
-  git:get-branch      invoke    Get current branch (--abbrev-ref HEAD)
-  git:get-remote      invoke    Get origin remote URL
+  git:is-repo           invoke    Check if directory is inside a git repo
+  git:get-root          invoke    Get git repo root (--show-toplevel)
+  git:get-branch        invoke    Get current branch (--abbrev-ref HEAD)
+  git:get-remote        invoke    Get origin remote URL
+  git:get-branches      invoke    List local + remote branches (with fetch --prune)
+  git:branch-exists     invoke    Check whether refs/heads/<branch> exists
+  git:create-worktree   invoke    Create worktree directory (returns path)
+  git:remove-worktree   invoke    Remove worktree directory + optional branch cleanup
+  git:prune-worktrees   invoke    Prune stale worktree refs
 
 Project channels:
   project:save        invoke    Async save project to ~/.pine/projects/<id>.json
@@ -259,13 +271,30 @@ Menu channels (main → renderer):
 
 ### Git Service
 
-Read-only service in main process. Shells out to `git` via `execFile`:
+Service in main process. Shells out to `git` via `execFile`:
+
+**Read-only:**
 - `isRepo(cwd)` — `git rev-parse --is-inside-work-tree`
 - `getRoot(cwd)` — `git rev-parse --show-toplevel`
 - `getCurrentBranch(cwd)` — `git rev-parse --abbrev-ref HEAD`
 - `getRemoteUrl(cwd)` — `git remote get-url origin`
+- `getBranches(repoPath)` — lists local + remote branches (runs `git fetch --prune` first)
+- `getDefaultBranch(repoPath)` — auto-detects main/master via `origin/HEAD`
+- `branchExists(repoPath, branch)` — checks `refs/heads/<branch>`
 
-Each method: try/catch → return null/'' on failure. No error dialogs from main process.
+**Worktree operations:**
+- `createWorktree(repoPath, name, branch, newBranch)` — creates worktree directory, copies `.env` files, returns path. Reuses existing registered worktrees (validates branch matches; throws if mismatch). Rejects new branches that already exist locally. For existing branches that only exist on a remote, creates a local tracking branch before `git worktree add`.
+- `removeWorktree(repoPath, worktreePath, branch?, force?)` — removes worktree directory and optionally deletes local branch (`git branch -d`). Without `force`, fails with `WORKTREE_DIRTY` if worktree has uncommitted changes.
+- `pruneWorktrees(repoPath)` — `git worktree prune`
+
+**Exported utility functions** (tested in `__tests__/git-service.test.ts`):
+- `sanitizeWorktreeName(name)` — lowercase, strip special chars, collapse dashes, max 80 chars
+- `sanitizeBranchName(name)` — enforce git ref rules (no `..`, no control chars, no `.lock`)
+- `friendlyGitError(err, fallback)` — extracts error codes from git stderr (`BRANCH_CHECKED_OUT`, `BRANCH_ALREADY_EXISTS`, `WORKTREE_PATH_EXISTS`, `WORKTREE_DIRTY`, etc.)
+
+Renderer maps these internal error codes to user-facing messages before displaying them in dialogs.
+
+Each read-only method: try/catch → return null/'' on failure. No error dialogs from main process.
 
 ### PTY Lifecycle
 
@@ -274,7 +303,6 @@ Each method: try/catch → return null/'' on failure. No error dialogs from main
 - PTY env inherits `process.env` but strips `CLAUDECODE` to prevent false "nested sessions" detection when Pine is launched from within a Claude Code session
 - When `command` is omitted, spawns `$SHELL` (used by bottom shells)
 - `destroy()` sends SIGHUP, then SIGKILL after 3s timeout
-- `reattach(ptyId, webContents)` updates renderer reference + SIGWINCH to trigger TUI redraw
 - Process exit sends `pty:exit:{id}` event → renderer updates agent status to dead (or removes bottom shell)
 - `destroyAll()` called on `before-quit` — sends SIGKILL to all PTYs immediately (no grace period, since Electron is exiting)
 
