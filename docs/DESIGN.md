@@ -27,10 +27,10 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - Each workspace has a type: `base` or `worktree`
 - **Base** workspaces use the project's root path as their working directory. Branch floats with git (reflects whatever branch is checked out).
 - **Worktree** workspaces get their own directory on disk via `git worktree add`, placed as `{parentDir}/{repoName}-ws-{sanitizedName}`. Branch is locked to the worktree's branch. Agents in a worktree get separate Claude Code session namespaces automatically (because `workspace.path` differs).
-- **Creating a worktree**: User picks "Worktree" type in New Workspace dialog, then chooses "New" (create a new branch off default) or "Existing" (checkout an existing branch via dropdown). "New" rejects if a branch with that name already exists locally (`BRANCH_ALREADY_EXISTS`). If the worktree directory already exists as a registered git worktree (e.g., previously removed from Pine but kept on disk), it's reused. `.env` files are copied from the repo root to the worktree. Dialog shows "Creating..." loading state during the async operation.
-- **Deleting a worktree**: "Remove Workspace" dialog with an "Also delete worktree directory from disk" checkbox (unchecked by default). When checked, tries `git worktree remove` without `--force` first. If the worktree has uncommitted changes, shows a second confirmation ("Uncommitted Changes — delete anyway?"). Force-removes only after explicit user confirmation. Cleans up the local branch (`git branch -d`). Unmerged branches are preserved (`-d` fails silently).
+- **Creating a worktree**: User picks "Worktree" type in New Workspace dialog, then chooses "New" (create a new branch off default) or "Existing" (checkout an existing branch via dropdown). "New" rejects if a branch with that name already exists locally (`BRANCH_ALREADY_EXISTS`). The existing-branch dropdown lists local branches plus remote-tracking branches (remote prefix stripped, e.g. `origin/foo` → `foo`); if the selected branch exists only on a remote, Pine creates a local tracking branch before running `git worktree add`. If the worktree directory already exists as a registered git worktree (e.g., previously removed from Pine but kept on disk), it's reused. `.env` files are copied from the repo root to the worktree. Dialog shows "Creating..." loading state during the async operation.
+- **Deleting a worktree**: "Remove Workspace" dialog with an "Also delete worktree directory and session data from disk" checkbox (unchecked by default). When checked, tries `git worktree remove` without `--force` first. If the worktree has uncommitted changes, shows a second confirmation ("Uncommitted Changes — delete anyway?"); force-removes only after explicit user confirmation. Claude Code session files for agents in the workspace are deleted only after successful worktree removal. Local branch cleanup (`git branch -d`) is performed only when Pine created the branch (not when the user selected an existing branch).
 - **Stale worktree pruning**: `git worktree prune` runs on project open/hydration.
-- **Branch missing indicator**: If a worktree's branch no longer exists, an amber `!` appears in the sidebar.
+- **Branch missing indicator**: If a worktree is in detached HEAD and its stored branch no longer exists in `refs/heads/`, an amber `!` appears in the sidebar.
 - **Git refresh**: Branch info auto-refreshes on window focus + 10s polling while focused.
 - Workspaces track and display the current git branch
 - Collapsible in the sidebar. Worktree workspaces show a `wt` badge.
@@ -125,6 +125,7 @@ Workspace
   ├── path: string              — project root (base) or worktree dir (worktree)
   ├── collapsed: boolean
   ├── branchMissing?: boolean   — worktree only: true when branch no longer exists
+  ├── branchIsNew?: boolean     — worktree only: true when Pine created the branch (vs selecting existing)
   └── agents: Agent[]
 
 Agent
@@ -231,6 +232,7 @@ Git channels:
   git:get-branch        invoke    Get current branch (--abbrev-ref HEAD)
   git:get-remote        invoke    Get origin remote URL
   git:get-branches      invoke    List local + remote branches (with fetch --prune)
+  git:branch-exists     invoke    Check whether refs/heads/<branch> exists
   git:create-worktree   invoke    Create worktree directory (returns path)
   git:remove-worktree   invoke    Remove worktree directory + optional branch cleanup
   git:prune-worktrees   invoke    Prune stale worktree refs
@@ -281,7 +283,7 @@ Service in main process. Shells out to `git` via `execFile`:
 - `branchExists(repoPath, branch)` — checks `refs/heads/<branch>`
 
 **Worktree operations:**
-- `createWorktree(repoPath, name, branch, newBranch)` — creates worktree directory, copies `.env` files, returns path. Reuses existing registered worktrees (validates branch matches; throws if mismatch). Rejects new branches that already exist locally.
+- `createWorktree(repoPath, name, branch, newBranch)` — creates worktree directory, copies `.env` files, returns path. Reuses existing registered worktrees (validates branch matches; throws if mismatch). Rejects new branches that already exist locally. For existing branches that only exist on a remote, creates a local tracking branch before `git worktree add`.
 - `removeWorktree(repoPath, worktreePath, branch?, force?)` — removes worktree directory and optionally deletes local branch (`git branch -d`). Without `force`, fails with `WORKTREE_DIRTY` if worktree has uncommitted changes.
 - `pruneWorktrees(repoPath)` — `git worktree prune`
 
@@ -289,6 +291,8 @@ Service in main process. Shells out to `git` via `execFile`:
 - `sanitizeWorktreeName(name)` — lowercase, strip special chars, collapse dashes, max 80 chars
 - `sanitizeBranchName(name)` — enforce git ref rules (no `..`, no control chars, no `.lock`)
 - `friendlyGitError(err, fallback)` — extracts error codes from git stderr (`BRANCH_CHECKED_OUT`, `BRANCH_ALREADY_EXISTS`, `WORKTREE_PATH_EXISTS`, `WORKTREE_DIRTY`, etc.)
+
+Renderer maps these internal error codes to user-facing messages before displaying them in dialogs.
 
 Each read-only method: try/catch → return null/'' on failure. No error dialogs from main process.
 

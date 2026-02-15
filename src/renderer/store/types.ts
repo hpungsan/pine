@@ -15,6 +15,7 @@ export interface Workspace {
   collapsed: boolean
   agents: Agent[]
   branchMissing?: boolean  // worktree only: true when branch no longer exists
+  branchIsNew?: boolean    // worktree only: true if Pine created the branch (vs selecting existing)
 }
 
 export interface Agent {

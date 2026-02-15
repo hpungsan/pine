@@ -232,6 +232,16 @@ export class GitService {
       throw new Error('BRANCH_ALREADY_EXISTS')
     }
 
+    // For existing branches that only exist on a remote, create a local tracking branch
+    // so we don't rely on git's DWIM behavior (which fails with multiple remotes)
+    if (!newBranch && !branchExistsLocally) {
+      const remote = await this.findRemoteForBranch(repoPath, branch)
+      if (remote) {
+        await git(['branch', '--track', branch, `${remote}/${branch}`], repoPath)
+      }
+      // If no remote ref either, let git worktree add produce its own error
+    }
+
     const args = ['worktree', 'add']
     if (newBranch) {
       args.push('-b', branch, worktreePath)
@@ -267,6 +277,19 @@ export class GitService {
     if (branch) {
       await git(['branch', '-d', branch], repoPath).catch(() => {})
     }
+  }
+
+  /** Find which remote (if any) has a tracking branch for the given name. Returns null if none found. */
+  private async findRemoteForBranch(repoPath: string, branch: string): Promise<string | null> {
+    const remotesOut = await git(['remote'], repoPath).catch(() => '')
+    const remotes = remotesOut.split('\n').filter(Boolean)
+    for (const remote of remotes) {
+      const exists = await git(
+        ['rev-parse', '--verify', `refs/remotes/${remote}/${branch}`], repoPath
+      ).then(() => true, () => false)
+      if (exists) return remote
+    }
+    return null
   }
 
   private async hasRemote(repoPath: string, remoteName: string): Promise<boolean> {

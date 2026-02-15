@@ -97,6 +97,10 @@ export function registerIpcHandlers(): void {
     return gitService.getBranches(cwd)
   })
 
+  ipcMain.handle(IPC.GIT_BRANCH_EXISTS, async (_e, repoPath: string, branch: string) => {
+    return gitService.branchExists(repoPath, branch)
+  })
+
   ipcMain.handle(IPC.GIT_CREATE_WORKTREE, async (_e, repoPath: string, name: string, branch: string, newBranch: boolean) => {
     return gitService.createWorktree(repoPath, name, branch, newBranch)
   })

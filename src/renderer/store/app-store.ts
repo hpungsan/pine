@@ -9,6 +9,8 @@ import type {
   BottomShell,
 } from './types'
 
+import { userFacingError } from '../../shared/error-messages'
+
 function findAgent(workspaces: Workspace[], agentId: string): { workspace: Workspace; agent: Agent } | null {
   for (const ws of workspaces) {
     const agent = ws.agents.find((a) => a.id === agentId)
@@ -382,9 +384,23 @@ export const useAppStore = create<AppState>((set, get) => ({
           return { ...ws, branch }
         }
         if (ws.type === 'worktree') {
-          const branch = await window.api.git.getBranch(ws.path).catch(() => '')
-          const branchMissing = branch === ''
-          return { ...ws, branch: branch || ws.branch, branchMissing }
+          const rawBranch = await window.api.git.getBranch(ws.path).catch(() => '')
+          const currentBranch = rawBranch === 'HEAD' ? '' : rawBranch
+          // If we're on a branch, trust it (and avoid incorrectly flagging an old stored branch).
+          if (currentBranch) {
+            return { ...ws, branch: currentBranch, branchMissing: false }
+          }
+          // Detached HEAD: check if the stored branch ref still exists (handles branch deletion).
+          // Treat "HEAD" as "detached/unknown" rather than a branch name.
+          const storedBranch = ws.branch && ws.branch !== 'HEAD' ? ws.branch : ''
+          const branchMissing = storedBranch
+            ? !(await window.api.git.branchExists(state.projectPath!, storedBranch))
+            : false
+          return {
+            ...ws,
+            branch: storedBranch || rawBranch,
+            branchMissing,
+          }
         }
         return ws
       })
@@ -451,7 +467,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     } catch (err) {
       get().showConfirmDialog({
         title: 'Failed to create worktree',
-        message: err instanceof Error ? err.message : String(err),
+        message: userFacingError(err instanceof Error ? err.message : String(err)),
         confirmLabel: 'OK',
         destructive: false,
         onConfirm: () => get().dismissConfirmDialog(),
@@ -469,6 +485,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       path: worktreePath,
       collapsed: false,
       agents: [],
+      branchIsNew: newBranch,
     }
     set({ workspaces: [...get().workspaces, workspace] })
     debouncedSave()
@@ -504,8 +521,11 @@ export const useAppStore = create<AppState>((set, get) => ({
         }
       }
 
+      // Only clean up the branch if Pine created it (not an existing user branch)
+      const branchToClean = ws.branchIsNew ? (ws.branch || undefined) : undefined
+
       try {
-        await window.api.git.removeWorktree(state.projectPath, ws.path, ws.branch || undefined)
+        await window.api.git.removeWorktree(state.projectPath, ws.path, branchToClean)
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
         if (msg === 'WORKTREE_DIRTY') {
@@ -516,13 +536,13 @@ export const useAppStore = create<AppState>((set, get) => ({
             destructive: true,
             onConfirm: () => {
               get().dismissConfirmDialog()
-              window.api.git.removeWorktree(state.projectPath!, ws.path, ws.branch || undefined, true)
+              window.api.git.removeWorktree(state.projectPath!, ws.path, branchToClean, true)
                 .then(() => { deleteSessions(); doRemoveFromState() })
                 .catch((e) => {
                   const emsg = e instanceof Error ? e.message : String(e)
                   get().showConfirmDialog({
                     title: 'Failed to remove worktree',
-                    message: emsg,
+                    message: userFacingError(emsg),
                     confirmLabel: 'OK',
                     destructive: false,
                     onConfirm: () => get().dismissConfirmDialog(),
@@ -535,7 +555,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         console.warn('Failed to remove worktree:', err)
         get().showConfirmDialog({
           title: 'Failed to remove worktree',
-          message: msg,
+          message: userFacingError(msg),
           confirmLabel: 'OK',
           destructive: false,
           onConfirm: () => get().dismissConfirmDialog(),
