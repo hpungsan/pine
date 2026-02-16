@@ -103,9 +103,9 @@ function nextShellName(shells: BottomShell[]): string {
 }
 
 // --session-id for new sessions, --resume for existing ones.
-async function spawnClaude(sessionId: string, cwd: string, resume: boolean): Promise<string> {
+async function spawnClaude(sessionId: string, cwd: string, resume: boolean, agentId: string): Promise<string> {
   const flag = resume ? '--resume' : '--session-id'
-  return window.api.pty.create(cwd, ['claude', flag, sessionId])
+  return window.api.pty.create(cwd, ['claude', flag, sessionId], { PINE_AGENT_ID: agentId })
 }
 
 // Track onExit unsub functions so we can clean up listeners
@@ -126,7 +126,7 @@ function registerExitListener(ptyId: string, agentId: string, get: () => AppStat
     const workspaces = s.workspaces.map((ws) => ({
       ...ws,
       agents: ws.agents.map((a) =>
-        a.id === agentId ? { ...a, status: 'dead' as const, ptyId: null, attached: true } : a
+        a.id === agentId ? { ...a, status: 'dead' as const, ptyId: null, attached: true, activity: null } : a
       ),
     }))
     set({ workspaces })
@@ -307,6 +307,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         status: 'dead' as const,
         ptyId: null,
         attached: true,
+        activity: null,
       })),
     }))
 
@@ -605,9 +606,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     const agentId = crypto.randomUUID()
     const agentCwd = cwd ?? ws.path
 
+    // Ensure Claude Code hooks are configured for the agent's working directory
+    // (worktrees are separate projects from CC's perspective).
+    await window.api.pine.ensureHooks(agentCwd).catch(() => {})
+
     let ptyId: string
     try {
-      ptyId = await spawnClaude(sessionId, agentCwd, false)
+      ptyId = await spawnClaude(sessionId, agentCwd, false, agentId)
     } catch (err) {
       get().showConfirmDialog({
         title: 'Failed to start agent',
@@ -630,6 +635,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       status: 'alive',
       ptyId,
       attached: true,
+      activity: null,
       createdAt: Date.now(),
       lastActiveAt: Date.now(),
     }
@@ -698,10 +704,15 @@ export const useAppStore = create<AppState>((set, get) => ({
     spawningAgents.add(agentId)
 
     const agentCwd = found.agent.cwd ?? found.workspace.path
+
+    // Ensure Claude Code hooks are configured for the agent's working directory
+    // (worktrees are separate projects from CC's perspective).
+    await window.api.pine.ensureHooks(agentCwd).catch(() => {})
+
     const hasSession = await window.api.app.claudeSessionExists(agentCwd, found.agent.sessionId)
     let ptyId: string
     try {
-      ptyId = await spawnClaude(found.agent.sessionId, agentCwd, hasSession)
+      ptyId = await spawnClaude(found.agent.sessionId, agentCwd, hasSession, agentId)
     } catch (err) {
       spawningAgents.delete(agentId)
       get().showConfirmDialog({
@@ -722,7 +733,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const workspaces = get().workspaces.map((ws) => ({
       ...ws,
       agents: ws.agents.map((a) =>
-        a.id === agentId ? { ...a, status: 'alive' as const, ptyId, attached: true, lastActiveAt: Date.now() } : a
+        a.id === agentId ? { ...a, status: 'alive' as const, ptyId, attached: true, activity: null, lastActiveAt: Date.now() } : a
       ),
     }))
     set({ workspaces, activeAgentId: agentId })
@@ -793,6 +804,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       status: 'dead',
       ptyId: null,
       attached: true,
+      activity: null,
       createdAt: Date.now(),
       lastActiveAt: Date.now(),
     }
@@ -925,6 +937,7 @@ export const useAppStore = create<AppState>((set, get) => ({
             status: 'dead' as const,
             ptyId: null,
             attached: true,
+            activity: null,
           })),
         }))
 
@@ -958,3 +971,52 @@ export const useAppStore = create<AppState>((set, get) => ({
     debouncedSave()
   },
 }))
+
+// ── Agent status IPC listeners ──
+const notifiedAgents = new Set<string>()
+
+export function isRecentlyNotified(agentId: string): boolean {
+  return notifiedAgents.has(agentId)
+}
+
+window.api.pine.onActivityUpdate((activeIds) => {
+  const state = useAppStore.getState()
+  const activeSet = new Set(activeIds)
+  let dirty = false
+  const workspaces = state.workspaces.map((ws) => {
+    let wsDirty = false
+    const agents = ws.agents.map((a) => {
+      if (a.status !== 'alive' || !a.ptyId) return a
+      const activity = activeSet.has(a.id) ? 'running' as const : 'idle' as const
+      if (a.activity === activity) return a
+      wsDirty = true
+      return { ...a, activity }
+    })
+    if (!wsDirty) return ws
+    dirty = true
+    return { ...ws, agents }
+  })
+  if (dirty) useAppStore.setState({ workspaces })
+})
+
+window.api.pine.onAgentNotify((agentId) => {
+  const state = useAppStore.getState()
+  const found = state.workspaces.some((ws) =>
+    ws.agents.some((a) => a.id === agentId && a.activity === 'running')
+  )
+  if (!found) return
+  const workspaces = state.workspaces.map((ws) => {
+    const hasAgent = ws.agents.some((a) => a.id === agentId)
+    if (!hasAgent) return ws
+    return {
+      ...ws,
+      agents: ws.agents.map((a) =>
+        a.id === agentId ? { ...a, activity: 'idle' as const } : a
+      ),
+    }
+  })
+  useAppStore.setState({ workspaces })
+
+  notifiedAgents.add(agentId)
+  setTimeout(() => notifiedAgents.delete(agentId), 4500)
+})

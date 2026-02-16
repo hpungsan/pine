@@ -286,7 +286,16 @@
 }
 .statusDot.alive { background: var(--accent-green); }
 .statusDot.detached { background: var(--accent-amber); }
+.statusDot.running { background: var(--accent-cyan); }
 .statusDot.dead { background: var(--text-tertiary); }
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+.statusDot.notified {
+  animation: pulse-dot 1.5s ease-in-out 3;
+}
 
 .agentName {
   flex: 1;

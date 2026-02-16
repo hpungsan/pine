@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, useRef } from 'react'
-import { useAppStore } from '../../store/app-store'
+import { useAppStore, isRecentlyNotified } from '../../store/app-store'
 import { AgentMenu } from './AgentMenu'
 import { NewAgentDialog } from './NewAgentDialog'
 import { NewWorkspaceDialog } from './NewWorkspaceDialog'
@@ -269,18 +269,21 @@ export function Sidebar() {
                 )}
 
                 {workspace.agents.map((agent) => {
-                  const dotClass = agent.status === 'alive' && agent.attached
+                  const dotClass = agent.status === 'dead'
+                    ? styles.dead
+                    : agent.attached
                     ? styles.alive
-                    : agent.status === 'alive' && !agent.attached
-                    ? styles.detached
-                    : styles.dead
+                    : agent.activity === 'running'
+                    ? styles.running
+                    : styles.detached
+                  const pulseClass = isRecentlyNotified(agent.id) ? styles.notified : ''
                   return (
                     <div
                       key={agent.id}
                       className={`${styles.agentItem} ${agent.id === activeAgentId ? styles.active : ''}`}
                       onClick={() => handleAgentClick(agent)}
                     >
-                      <span className={`${styles.statusDot} ${dotClass}`} />
+                      <span className={`${styles.statusDot} ${dotClass} ${pulseClass}`} />
                       {editingId === agent.id ? (
                         <input
                           className={styles.editInput}

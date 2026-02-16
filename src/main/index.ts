@@ -2,7 +2,8 @@ import { app, BrowserWindow, Menu, ipcMain } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
 import { execSync } from 'child_process'
 import { join } from 'path'
-import { registerIpcHandlers, getPtyManager } from './ipc'
+import { registerIpcHandlers, getPtyManager, getHooksManager } from './ipc'
+import { StatusWatcher } from './status-watcher'
 import { IPC } from '../shared/ipc-channels'
 
 // macOS GUI apps launched from Finder/Dock inherit launchd's minimal PATH
@@ -139,6 +140,19 @@ app.whenReady().then(() => {
   registerIpcHandlers()
   createWindow()
 
+  // Ensure hook scripts exist
+  getHooksManager().ensureScripts().catch(console.error)
+
+  // Start status watcher
+  const statusWatcher = new StatusWatcher(() => mainWindow)
+  statusWatcher.cleanup().catch(console.error)
+  statusWatcher.start()
+
+  app.on('before-quit', () => {
+    statusWatcher.stop()
+    getPtyManager().destroyAll()
+  })
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow()
@@ -150,8 +164,4 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit()
   }
-})
-
-app.on('before-quit', () => {
-  getPtyManager().destroyAll()
 })

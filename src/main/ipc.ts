@@ -7,6 +7,7 @@ import { IPC } from '../shared/ipc-channels'
 import { UUID_RE } from '../shared/constants'
 import { PtyManager } from './pty-manager'
 import { GitService } from './git-service'
+import { HooksManager } from './hooks-manager'
 import {
   safeProjectPath,
   claudeSessionDir,
@@ -17,6 +18,7 @@ import {
 
 const ptyManager = new PtyManager()
 const gitService = new GitService()
+const hooksManager = new HooksManager()
 const STATE_DIR = join(homedir(), '.pine')
 const PROJECTS_DIR = join(STATE_DIR, 'projects')
 const STATE_FILE = join(STATE_DIR, 'state.json')
@@ -26,12 +28,16 @@ export function getPtyManager(): PtyManager {
   return ptyManager
 }
 
+export function getHooksManager(): HooksManager {
+  return hooksManager
+}
+
 export function registerIpcHandlers(): void {
   // ── PTY handlers ──
-  ipcMain.handle(IPC.PTY_CREATE, async (_e, workingDir: string, command?: string[]) => {
+  ipcMain.handle(IPC.PTY_CREATE, async (_e, workingDir: string, command?: string[], extraEnv?: Record<string, string>) => {
     const win = BrowserWindow.fromWebContents(_e.sender)
     if (!win) throw new Error('No window found')
-    return ptyManager.create(workingDir, win.webContents, command)
+    return ptyManager.create(workingDir, win.webContents, command, extraEnv)
   })
 
   ipcMain.on(IPC.PTY_WRITE, (_e, ptyId: string, data: string) => {
@@ -187,6 +193,8 @@ export function registerIpcHandlers(): void {
             await fh.close()
           }
         } catch { /* skip unreadable files */ }
+        // Skip files that contain no user messages (e.g. file-history-snapshot only).
+        if (!firstMessage) continue
         results.push({ sessionId: name, lastModified: fileStat.mtimeMs, sizeBytes: fileStat.size, firstMessage })
       }
       results.sort((a, b) => b.lastModified - a.lastModified)
@@ -236,5 +244,10 @@ export function registerIpcHandlers(): void {
     } catch {
       return false
     }
+  })
+
+  // ── Pine hooks ──
+  ipcMain.handle(IPC.PINE_ENSURE_HOOKS, async (_e, projectPath: string) => {
+    await hooksManager.ensureHooksConfigured(projectPath)
   })
 }

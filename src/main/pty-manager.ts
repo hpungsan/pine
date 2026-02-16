@@ -13,7 +13,7 @@ export class PtyManager {
   private ptys = new Map<string, PtyInstance>()
   private nextId = 0
 
-  create(workingDir: string, webContents: WebContents, command?: string[]): string {
+  create(workingDir: string, webContents: WebContents, command?: string[], extraEnv?: Record<string, string>): string {
     const id = `pty-${++this.nextId}`
 
     let file: string
@@ -32,6 +32,7 @@ export class PtyManager {
       ...process.env,
       TERM: 'xterm-256color',
       COLORTERM: 'truecolor',
+      ...extraEnv,
     } as Record<string, string>
     delete env.CLAUDECODE
 

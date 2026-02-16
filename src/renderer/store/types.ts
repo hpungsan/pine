@@ -26,6 +26,7 @@ export interface Agent {
   status: 'alive' | 'dead'
   ptyId: string | null
   attached: boolean
+  activity: 'running' | 'idle' | null
   createdAt: number
   lastActiveAt: number
 }
@@ -47,7 +48,7 @@ export interface ProjectPersistedState {
   remote: string | null
   activeAgentId: string | null
   workspaces: Array<Omit<Workspace, 'agents'> & {
-    agents: Array<Omit<Agent, 'ptyId' | 'attached'> & { status: 'dead' }>
+    agents: Array<Omit<Agent, 'ptyId' | 'attached' | 'activity'> & { status: 'dead' }>
   }>
 }
 

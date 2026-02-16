@@ -43,4 +43,9 @@ export const IPC = {
   MENU_ZOOM_IN: 'menu:zoom-in',
   MENU_ZOOM_OUT: 'menu:zoom-out',
   MENU_ZOOM_RESET: 'menu:zoom-reset',
+
+  // Agent status
+  PINE_ACTIVITY_UPDATE: 'pine:activity-update',
+  PINE_AGENT_NOTIFY: 'pine:agent-notify',
+  PINE_ENSURE_HOOKS: 'pine:ensure-hooks',
 } as const
