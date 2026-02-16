@@ -68,7 +68,7 @@ export function App() {
                       </div>
                     )}
                     <div className={styles.shortcutHint}>
-                      <span className={styles.kbdSymbol}>⌘</span>
+                      <span className={`${styles.kbd} ${styles.kbdSymbol}`}>⌘</span>
                       <span className={styles.kbd}>J</span>
                       {' '}toggle shell
                     </div>

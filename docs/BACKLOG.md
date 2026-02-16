@@ -74,13 +74,43 @@ Settings action to purge Claude Code's local data directories. Two tiers:
 
 **Implementation:** IPC handler that shells out to `rm -rf` on selected `~/.claude/` subdirectories. Settings UI with a button that opens a confirmation dialog listing what will be deleted.
 
-### Editor + Diff Viewer
+### File Tree Panel
 
-Add file editor (Monaco) and diff viewer as tab types alongside terminal. Would let agents surface file changes inline without switching to an external editor.
+Sidebar or split-pane file browser for navigating workspace files. Git status decorations (modified/staged/untracked), click-to-open-diff integration.
 
-**Reference:** [diffs.com](https://diffs.com/) — prior art for diff-focused UI.
+**Approach A — Native React tree (recommended):**
+- [React Arborist](https://github.com/brimdata/react-arborist) — virtualized, unstyled, supports 10k+ nodes. We control rendering and style it with Pine's design tokens.
+- Integrates directly with Pine state: click file → open diff, git decorations via `GitService`, keyboard nav matches Pine shortcuts.
+- No external binary dependency.
 
-**Decision:** Defer. Pine is terminal-first, not an IDE. Revisit if multi-agent workflows produce enough file churn that external editor switching becomes a real bottleneck.
+**Approach B — Embedded TUI:**
+- [Yazi](https://github.com/sxyazi/yazi) — Rust-based terminal file manager. Async I/O, image previews, plugin system (Lua), built-in git integration.
+- Runs as a PTY process in an xterm.js panel, same as Claude Code.
+- Full-featured but can't be styled to match Pine, harder to wire into Pine's state (file clicks don't naturally route to diff viewer), requires binary install.
+
+**Decision:** Defer. Approach A is the better fit — native integration, consistent UI, no dependency. Approach B is an option if we want a power-user file manager toggle (configurable in settings).
+
+### Diff Viewer
+
+Inline diff viewing as a panel/tab type alongside terminals.
+
+**Tool:** [@pierre/diffs](https://diffs.com/) — web-based diff rendering library built on Shiki. Split/unified views, inline annotations, word-level highlighting, syntax-aware.
+
+- Renders in the DOM as a React component — no terminal needed.
+- Pairs with the file tree: click a modified file → open Pierre diff panel.
+- Annotation framework supports line comments, CI output, agent-generated notes.
+
+**Decision:** Defer. Revisit alongside the file tree panel. The two features are complementary — file tree for navigation, Pierre for viewing changes.
+
+### Git TUI (Lazygit)
+
+Optional embedded [Lazygit](https://github.com/jesseduffield/lazygit) panel for interactive git operations: staging, rebasing, cherry-pick, commit graph.
+
+- Runs as a PTY process in an xterm.js panel, toggled via settings.
+- Handles complex git workflows that Pine's `GitService` doesn't cover (interactive rebase, line-level staging, bisect).
+- Requires Lazygit binary installed on the system.
+
+**Decision:** Defer. Optional power-user feature, configurable in settings. Pine's built-in git support covers workspace/branch management; Lazygit fills the gap for advanced git operations.
 
 ### xterm.js Destroy + Reconstruct
 
@@ -89,108 +119,6 @@ Tear down xterm instances for inactive agents to reclaim memory, reconstructing 
 **Context:** Evaluated for Phase 1 terminal management. Rejected — complexity is high, fidelity loss is real (colors, cursor, alternate screen buffer), and memory benchmarks at 20 agents don't justify it.
 
 **Decision:** Skip unless benchmarks prove memory is a problem. The attach/detach DOM approach handles renderer costs without this complexity.
-
----
-
-## Phase 2 — Orchestration
-
-### Agent Roles
-
-- Assign roles to agents (e.g., "backend", "testing", "design")
-- Role maps to Moss `role` field for capsule scoping
-- Shown in sidebar alongside agent name
-
-### Moss Integration
-
-Moss provides structured context (capsules) that flow between agents. Capsules are distilled context snapshots with 6 required sections: Objective, Status, Decisions, Next actions, Key locations, Open questions.
-
-Pine's data model maps directly to Moss's scoping:
-
-```
-Pine Workspace  →  Moss workspace   (capsule namespace)
-Pine Agent      →  Moss role        (who stored it)
-Pine Group      →  Moss run_id      (what project/feature)
-```
-
-#### Auto-Scoping
-
-When Pine spawns an agent or triggers a capsule operation, it auto-sets Moss metadata:
-- `workspace` = Pine workspace name
-- `role` = agent's role
-- `run_id` = agent's group name
-- No manual metadata entry needed
-
-#### Capsule Panel
-
-Alongside the terminal, a side panel per agent showing its capsules:
-- What context the agent has (fetched capsules)
-- What it produced (stored capsules)
-- Decisions made, open questions, key locations
-- Updated as capsules are stored/fetched during the session
-
-#### Handoff Flow
-
-Select Agent A → click "Hand off" → Pine:
-1. Stores a capsule with A's current context (`capsule_store` with auto-scoped metadata)
-2. Target Agent B can fetch it (`capsule_fetch`) and has structured context — not raw chat dumps
-3. The 6-section format ensures handoffs are always clean and complete
-
-Capsules persist across restarts; `SendMessage` does not.
-
-#### Workspace Capsule Browser
-
-A searchable view across all capsules in the workspace:
-- `capsule_list` by group (`run_id`), role, phase
-- `capsule_search` with full-text search (FTS5, boolean queries)
-- Click a capsule → read its content inline
-- Filter by agent, group, phase, tags
-
-#### Compose View
-
-Select multiple agent capsules → Pine calls `capsule_compose`:
-- Merge findings from parallel agents into one view
-- Filter to specific sections (e.g., just Decisions + Open questions)
-- Optionally store the composed result as a new capsule
-
-#### Why Capsules Over SendMessage
-
-| | SendMessage | Capsules |
-|---|---|---|
-| **Lifetime** | Dies with session | Survives restarts, `/clear`, days |
-| **Structure** | Free text | 6 lint-enforced sections |
-| **Discoverability** | Point-to-point only | Searchable, filterable, composable |
-| **Quality** | None | Size limits + lint validation |
-
-`SendMessage` is for transient coordination ("done", "need help"). Capsules are for context that should outlive the conversation — which is everything in a persistent workspace like Pine.
-
-### Data Model Additions
-
-```
-Agent (extended)
-  ├── role: string? (user-set, maps to Moss role)
-  └── capsules: CapsuleRef[] (tracked capsules for this agent)
-
-CapsuleRef
-  ├── mossWorkspace: string
-  ├── mossCapsule: string (capsule name)
-  └── direction: "stored" | "fetched"
-
-Workspace (extended)
-  └── mossWorkspace: string (maps to Moss workspace for capsule scoping)
-
-Group (extended)
-  └── runId: string? (maps to Moss run_id for capsule scoping)
-```
-
----
-
-## Phase 3 — Intelligence
-
-- Cross-agent context awareness (agents can discover what other agents are working on)
-- Search across session histories and capsules
-- Workflow templates (e.g., "spin up backend + frontend + test agents with predefined roles")
-- Keyboard-driven navigation (Cmd+1-9 for agents, Cmd+Shift for groups)
-- Session archiving and export
 
 ---
 

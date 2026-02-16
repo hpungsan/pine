@@ -55,8 +55,8 @@
   min-width: 20px;
   height: 20px;
   padding: 0 4px;
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: var(--text-sm);
   color: var(--text-tertiary);
   background: var(--surface-2);
   border: 1px solid var(--border-subtle);
@@ -64,6 +64,7 @@
 }
 
 .kbdSymbol {
-  composes: kbd;
-  font-size: var(--text-base);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 15px;
+  line-height: 1;
 }
