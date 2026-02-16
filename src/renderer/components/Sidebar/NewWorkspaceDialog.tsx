@@ -85,14 +85,16 @@ export function NewWorkspaceDialog({ defaultName, isGitRepo, projectPath, onConf
       <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
         <div className={styles.title}>New Workspace</div>
 
-        <label className={styles.label}>Name</label>
-        <input
-          className={styles.input}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          autoFocus
-          disabled={creating}
-        />
+        <div className={styles.fieldGroup}>
+          <label className={styles.label}>Name</label>
+          <input
+            className={styles.input}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoFocus
+            disabled={creating}
+          />
+        </div>
 
         <div className={styles.typeRow}>
           <span className={styles.typeLabel}>Type</span>
