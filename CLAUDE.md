@@ -130,10 +130,11 @@ Agent
 - Git awareness via `GitService` — shells out to `git` via `execFile`. Handles branch listing, worktree CRUD, and branch cleanup. Non-git directories allowed (degraded mode).
 - Project switcher in sidebar header. Opening a directory auto-detects git root.
 - Agent status tracked via CC hooks (activity.sh / notify.sh) + `/tmp` marker files polled by `StatusWatcher`. Hook config written to the agent's CWD (not project root) so worktree agents get their own `.claude/settings.local.json`. `PINE_AGENT_ID` injected into agent PTY env.
+- Sidebar and tab bar status dots are synced and indicate agent state, with the currently active agent shown as solid green: running = cyan with spinning ring, needs attention = amber with pulsing ring, idle = grey static, dead = no dot. Running and needs-attention share the same ring geometry (inset -2px, 1.5px border) — running rotates, needs-attention pulses. "Needs attention" is set when an agent finishes a task (notify event) and persists until the user activates that agent.
 
 ## Current Phase
 
-**Agent Status Monitoring** — Implemented. Real-time agent activity tracking via Claude Code hooks. `HooksManager` writes hook scripts to `~/.pine/hooks/` and configures `settings.local.json` per agent CWD. `StatusWatcher` polls `/tmp/pine-activity/` and `/tmp/pine-notify/` at 500ms. Sidebar shows cyan dot (running), pulsing green (just finished). Hooks use absolute paths and `exit 0` for robustness.
+**Agent Status Monitoring** — Implemented. Real-time agent activity tracking via Claude Code hooks. `HooksManager` writes hook scripts to `~/.pine/hooks/` and configures `settings.local.json` per agent CWD. `StatusWatcher` polls `/tmp/pine-activity/` and `/tmp/pine-notify/` at 500ms. Status dots synced between sidebar and tab bar: active agent = solid green, running = cyan + spinning ring, needs attention = amber + pulsing ring (persists until activated), idle = grey, dead = hidden. Hooks use absolute paths and `exit 0` for robustness.
 
 **Worktree Support** — Implemented. Create worktree workspaces with isolated directories and branches (`git worktree add`). Branch picker UI (new or existing branch). Rejects duplicate branch names on creation; reuses existing registered worktrees. Workspace removal is non-destructive by default (opt-in disk deletion via checkbox). Dirty worktree warning before force-delete. Auto-prune stale worktrees on project open. Branch-missing indicators. Auto-refresh git info on window focus with 10s polling.
 

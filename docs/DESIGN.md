@@ -48,7 +48,7 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - Status: **alive** (process running) or **dead** (process exited)
 - Attached state: **attached** (visible in tab bar) or **detached** (running in background, no tab). `attached` is runtime-only, not persisted — all agents start as attached on load.
 - **Attached** agents appear in the tab bar. Closing a tab **detaches** the agent (hides tab, PTY keeps running) rather than killing it.
-- **Detached** agents show an amber dot in the sidebar. Clicking reattaches them to the tab bar.
+- **Detached** agents show a status dot in the sidebar based on state (running = cyan + spinning ring, needs attention = amber + pulsing ring, idle = grey). Clicking reattaches them to the tab bar.
 - **Agent overflow menu** (⋮) in the sidebar provides: Rename, Stop Agent (kills PTY), Remove (deletes from Pine), Copy Session ID.
 - "Stop" kills the PTY via `pty.destroy()`. "Remove" kills the PTY and deletes the agent from state entirely (with confirmation dialog). The dialog includes an "Also delete session data" checkbox (unchecked by default) that deletes the `.jsonl` session file from `~/.claude/projects/` when checked.
 
@@ -97,7 +97,7 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - **Tab bar:** Active agent tabs with close buttons, settings tab. Drag region for window movement.
 - **Main area:** Terminal for the selected agent (vertical Allotment split with bottom panel).
 - **Bottom panel:** Utility shell terminals, hidden by default.
-- **Visual indicators:** Agent status dot in sidebar — green (alive + attached + idle/null), cyan (alive + running), amber (alive + detached + idle), gray (dead). Pulsing green animation on notify (agent finished a turn). Clickable git branch icon on workspaces (expands to show branch name). `WT` badge on worktree workspaces. Overflow menu (⋮) per agent.
+- **Visual indicators:** Status dots synced between sidebar and tab bar — solid green (active agent), cyan + spinning ring (running), amber + pulsing ring (needs attention / just finished), grey (idle), hidden (dead). Running and needs-attention use the same ring geometry (inset -2px, 1.5px border); running rotates, needs-attention pulses. "Needs attention" persists until the user activates that agent. Clickable git branch icon on workspaces (expands to show branch name). `WT` badge on worktree workspaces. Overflow menu (⋮) per agent.
 
 ### Data Model
 
@@ -333,7 +333,7 @@ Pine tracks real-time agent activity (running vs idle) without parsing terminal 
 1. **Hook scripts** (`~/.pine/hooks/activity.sh`, `notify.sh`) — written by `HooksManager.ensureScripts()` on app startup. Scripts use `$PINE_AGENT_ID` (injected into agent PTY env) to write marker files to `/tmp/pine-activity/` and `/tmp/pine-notify/`.
 2. **Hook configuration** — `HooksManager.ensureHooksConfigured(projectPath)` writes CC hook entries to `<projectPath>/.claude/settings.local.json`. Called before every agent spawn/resume, using the agent's actual CWD (not the project root) so worktree agents get correctly scoped config.
 3. **Status watcher** (`StatusWatcher`) — polls `/tmp/pine-activity/` and `/tmp/pine-notify/` every 500ms from the main process. Sends `pine:activity-update` (active agent IDs) and `pine:agent-notify` (agent finished turn) events to the renderer.
-4. **Renderer** — `onActivityUpdate` sets `agent.activity` to `'running'` or `'idle'`. `onAgentNotify` transitions the agent to `'idle'` and triggers a 4.5s pulsing notification in the sidebar.
+4. **Renderer** — `onActivityUpdate` sets `agent.activity` to `'running'` or `'idle'`. `onAgentNotify` transitions the agent to `'idle'` and sets a persistent "needs attention" flag (tracked in a module-level `Set`, cleared when the user activates the agent's tab, reattaches, or the agent dies).
 
 **Hook events:**
 - `UserPromptSubmit` → `activity.sh` — touches `/tmp/pine-activity/$PINE_AGENT_ID` (marks agent as running)
@@ -341,7 +341,7 @@ Pine tracks real-time agent activity (running vs idle) without parsing terminal 
 
 **Settings merge:** `ensureHooksConfigured` reads existing `settings.local.json`, merges Pine hook entries (deduplicating by `.pine/hooks/` marker), and writes back. Preserves all non-Pine config (permissions, MCP servers, etc.). If the file exists but contains invalid JSON, Pine bails out without writing to avoid clobbering user data. The dedup filter removes entire hook entries that contain a `.pine/hooks/` command — if a user manually combines their own hooks with Pine hooks inside a single entry object, the non-Pine hooks in that entry would be dropped. This is acceptable because Pine always creates its own single-hook entries and no workflow produces combined entries naturally.
 
-**Sidebar status dot colors:** green (alive + attached), cyan (alive + running), amber (alive + detached + idle), hidden (dead). Notify pulse: 3-cycle animation on the status dot when an agent finishes a turn.
+**Status dots** (sidebar + tab bar, synced): solid green (active agent), cyan + spinning ring (running), amber + pulsing ring (needs attention — agent finished a task), grey (idle), hidden (dead). Running and needs-attention share the same ring geometry (inset -2px, 1.5px border) — running rotates, needs-attention pulses opacity. "Needs attention" persists until the user activates the agent (via click or reattach). Cleared on agent death.
 
 ### Menu Bar
 

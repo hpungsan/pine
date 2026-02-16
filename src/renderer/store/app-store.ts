@@ -745,6 +745,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setActiveAgent: (agentId) => {
+    if (agentId) clearNotified(agentId)
     set({ activeAgentId: agentId, settingsOpen: false })
     if (agentId) {
       debouncedSave()
@@ -1020,9 +1021,9 @@ ipcUnsubs.push(window.api.pine.onActivityUpdate((activeIds) => {
 
 ipcUnsubs.push(window.api.pine.onAgentNotify((agentId) => {
   const state = useAppStore.getState()
-  // Guard: only process for alive, detached agents
+  // Guard: only process for alive agents
   const found = state.workspaces.some((ws) =>
-    ws.agents.some((a) => a.id === agentId && a.status === 'alive' && !a.attached)
+    ws.agents.some((a) => a.id === agentId && a.status === 'alive')
   )
   if (!found) return
   const workspaces = state.workspaces.map((ws) => {
@@ -1037,6 +1038,6 @@ ipcUnsubs.push(window.api.pine.onAgentNotify((agentId) => {
   })
   useAppStore.setState({ workspaces })
 
-  // Persist until user re-attaches the agent
+  // Persist until the user activates the agent (click/reattach) or it dies
   notifiedAgents.add(agentId)
 }))

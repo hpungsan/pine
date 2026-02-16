@@ -269,15 +269,16 @@ export function Sidebar() {
                 )}
 
                 {workspace.agents.map((agent) => {
+                  const isActive = !settingsOpen && agent.id === activeAgentId
                   const dotClass = agent.status === 'dead'
                     ? styles.dead
-                    : agent.attached
-                    ? styles.alive
+                    : isActive
+                    ? styles.activeTab
                     : agent.activity === 'running'
                     ? styles.running
                     : isRecentlyNotified(agent.id)
                     ? styles.needsAttention
-                    : styles.detached
+                    : styles.idle
                   return (
                     <div
                       key={agent.id}
