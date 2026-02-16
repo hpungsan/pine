@@ -80,6 +80,8 @@ export class StatusWatcher {
       for (const id of notifyIds) {
         win.webContents.send(IPC.PINE_AGENT_NOTIFY, id)
       }
+    } catch {
+      // Window may be destroyed between isDestroyed() check and send()
     } finally {
       this.polling = false
     }

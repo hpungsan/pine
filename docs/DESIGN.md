@@ -339,9 +339,9 @@ Pine tracks real-time agent activity (running vs idle) without parsing terminal 
 - `UserPromptSubmit` → `activity.sh` — touches `/tmp/pine-activity/$PINE_AGENT_ID` (marks agent as running)
 - `Stop` / `Notification` → `notify.sh` — writes `/tmp/pine-notify/$PINE_AGENT_ID`, removes activity marker (marks agent as done)
 
-**Settings merge:** `ensureHooksConfigured` reads existing `settings.local.json`, merges Pine hook entries (deduplicating by `.pine/hooks/` marker), and writes back. Preserves all non-Pine config (permissions, MCP servers, etc.). If the file exists but contains invalid JSON, Pine bails out without writing to avoid clobbering user data.
+**Settings merge:** `ensureHooksConfigured` reads existing `settings.local.json`, merges Pine hook entries (deduplicating by `.pine/hooks/` marker), and writes back. Preserves all non-Pine config (permissions, MCP servers, etc.). If the file exists but contains invalid JSON, Pine bails out without writing to avoid clobbering user data. The dedup filter removes entire hook entries that contain a `.pine/hooks/` command — if a user manually combines their own hooks with Pine hooks inside a single entry object, the non-Pine hooks in that entry would be dropped. This is acceptable because Pine always creates its own single-hook entries and no workflow produces combined entries naturally.
 
-**Sidebar status dot colors:** green (alive + attached), cyan (alive + running), amber (alive + detached + idle), gray (dead). Notify pulse: 3-cycle animation on the status dot when an agent finishes a turn.
+**Sidebar status dot colors:** green (alive + attached), cyan (alive + running), amber (alive + detached + idle), hidden (dead). Notify pulse: 3-cycle animation on the status dot when an agent finishes a turn.
 
 ### Menu Bar
 

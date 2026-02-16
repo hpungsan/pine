@@ -122,6 +122,7 @@ function registerExitListener(ptyId: string, agentId: string, get: () => AppStat
 
   const unsub = window.api.pty.onExit(ptyId, () => {
     exitUnsubs.delete(agentId)
+    clearNotified(agentId)
     const s = get()
     const workspaces = s.workspaces.map((ws) => ({
       ...ws,
@@ -141,6 +142,7 @@ function killProjectAgents(workspaces: Workspace[]) {
       const unsub = exitUnsubs.get(agent.id)
       if (unsub) { unsub(); exitUnsubs.delete(agent.id) }
       if (agent.ptyId) window.api.pty.destroy(agent.ptyId)
+      notifiedAgents.delete(agent.id)
     }
   }
 }
@@ -509,6 +511,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const unsub = exitUnsubs.get(agent.id)
       if (unsub) { unsub(); exitUnsubs.delete(agent.id) }
       if (agent.ptyId) window.api.pty.destroy(agent.ptyId)
+      notifiedAgents.delete(agent.id)
     }
 
     const doRemoveFromState = () => {
@@ -658,6 +661,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (unsub) { unsub(); exitUnsubs.delete(agentId) }
 
     if (found.agent.ptyId) window.api.pty.destroy(found.agent.ptyId)
+    notifiedAgents.delete(agentId)
 
     // Delete session file if requested
     if (deleteSession) {
@@ -779,6 +783,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     const state = get()
     const found = findAgent(state.workspaces, agentId)
     if (!found || found.agent.status !== 'alive' || found.agent.attached) return
+
+    clearNotified(agentId)
 
     const workspaces = state.workspaces.map((ws) => ({
       ...ws,
@@ -973,13 +979,26 @@ export const useAppStore = create<AppState>((set, get) => ({
 }))
 
 // ── Agent status IPC listeners ──
+// Store unsub functions so HMR can clean up before re-registering
+const ipcUnsubs: Array<() => void> = []
+if ((import.meta as any).hot) {
+  (import.meta as any).hot.dispose(() => {
+    for (const unsub of ipcUnsubs) unsub()
+    ipcUnsubs.length = 0
+  })
+}
+
 const notifiedAgents = new Set<string>()
 
 export function isRecentlyNotified(agentId: string): boolean {
   return notifiedAgents.has(agentId)
 }
 
-window.api.pine.onActivityUpdate((activeIds) => {
+function clearNotified(agentId: string): void {
+  notifiedAgents.delete(agentId)
+}
+
+ipcUnsubs.push(window.api.pine.onActivityUpdate((activeIds) => {
   const state = useAppStore.getState()
   const activeSet = new Set(activeIds)
   let dirty = false
@@ -997,12 +1016,13 @@ window.api.pine.onActivityUpdate((activeIds) => {
     return { ...ws, agents }
   })
   if (dirty) useAppStore.setState({ workspaces })
-})
+}))
 
-window.api.pine.onAgentNotify((agentId) => {
+ipcUnsubs.push(window.api.pine.onAgentNotify((agentId) => {
   const state = useAppStore.getState()
+  // Guard: only process for alive, detached agents
   const found = state.workspaces.some((ws) =>
-    ws.agents.some((a) => a.id === agentId && a.activity === 'running')
+    ws.agents.some((a) => a.id === agentId && a.status === 'alive' && !a.attached)
   )
   if (!found) return
   const workspaces = state.workspaces.map((ws) => {
@@ -1017,6 +1037,6 @@ window.api.pine.onAgentNotify((agentId) => {
   })
   useAppStore.setState({ workspaces })
 
+  // Persist until user re-attaches the agent
   notifiedAgents.add(agentId)
-  setTimeout(() => notifiedAgents.delete(agentId), 4500)
-})
+}))

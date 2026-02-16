@@ -275,15 +275,16 @@ export function Sidebar() {
                     ? styles.alive
                     : agent.activity === 'running'
                     ? styles.running
+                    : isRecentlyNotified(agent.id)
+                    ? styles.needsAttention
                     : styles.detached
-                  const pulseClass = isRecentlyNotified(agent.id) ? styles.notified : ''
                   return (
                     <div
                       key={agent.id}
                       className={`${styles.agentItem} ${agent.id === activeAgentId ? styles.active : ''}`}
                       onClick={() => handleAgentClick(agent)}
                     >
-                      <span className={`${styles.statusDot} ${dotClass} ${pulseClass}`} />
+                      <span className={`${styles.statusDot} ${dotClass}`} />
                       {editingId === agent.id ? (
                         <input
                           className={styles.editInput}

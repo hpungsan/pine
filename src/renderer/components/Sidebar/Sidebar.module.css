@@ -262,7 +262,7 @@
 .agentItem {
   display: flex;
   align-items: center;
-  padding: 0 var(--space-3);
+  padding: var(--space-1) var(--space-3);
   padding-left: var(--space-6);
   cursor: pointer;
   border-radius: var(--radius-sm);
@@ -286,15 +286,26 @@
 }
 .statusDot.alive { background: var(--accent-green); }
 .statusDot.detached { background: var(--accent-amber); }
-.statusDot.running { background: var(--accent-cyan); }
-.statusDot.dead { background: var(--text-tertiary); }
+.statusDot.dead { visibility: hidden; }
 
-@keyframes pulse-dot {
+/* Detached + running: calm breathing cyan */
+@keyframes breathe {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+  50% { opacity: 0.35; }
 }
-.statusDot.notified {
-  animation: pulse-dot 1.5s ease-in-out 3;
+.statusDot.running {
+  background: var(--accent-cyan);
+  animation: breathe 2s ease-in-out infinite;
+}
+
+/* Detached + just finished: attention-pulling amber glow pulse */
+@keyframes pulse-attention {
+  0%, 100% { opacity: 1; box-shadow: 0 0 2px 1px var(--accent-amber); }
+  50% { opacity: 0.15; box-shadow: 0 0 4px 2px var(--accent-amber); }
+}
+.statusDot.needsAttention {
+  background: var(--accent-amber);
+  animation: pulse-attention 1.2s ease-in-out infinite;
 }
 
 .agentName {

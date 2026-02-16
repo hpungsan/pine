@@ -49,13 +49,24 @@ export class HooksManager {
     let config: Record<string, unknown> = {}
     try {
       const raw = await readFile(settingsPath, 'utf-8')
-      config = JSON.parse(raw)
+      const parsed = JSON.parse(raw)
+      // Guard: only use parsed value if it's a plain object
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        config = parsed
+      } else {
+        return // valid JSON but not an object — don't clobber
+      }
     } catch (err: unknown) {
       const code = (err as NodeJS.ErrnoException).code
       if (code !== 'ENOENT') return // file exists but is corrupt — don't clobber
     }
 
-    const hooks = (config.hooks ?? {}) as Record<string, unknown[]>
+    const rawHooks = config.hooks
+    const hooks: Record<string, unknown[]> =
+      typeof rawHooks === 'object' && rawHooks !== null && !Array.isArray(rawHooks)
+        ? (rawHooks as Record<string, unknown[]>)
+        : {}
+    config.hooks = hooks
 
     const activityCmd = join(homedir(), '.pine', 'hooks', 'activity.sh')
     const notifyCmd = join(homedir(), '.pine', 'hooks', 'notify.sh')
