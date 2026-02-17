@@ -124,6 +124,8 @@ const api = {
     },
     ensureHooks: (projectPath: string) =>
       ipcRenderer.invoke(IPC.PINE_ENSURE_HOOKS, projectPath),
+    clearActivity: (agentId: string) =>
+      ipcRenderer.invoke(IPC.PINE_CLEAR_ACTIVITY, agentId),
   },
 }
 

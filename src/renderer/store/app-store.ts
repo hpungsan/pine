@@ -713,6 +713,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     // (worktrees are separate projects from CC's perspective).
     await window.api.pine.ensureHooks(agentCwd).catch(() => {})
 
+    // Clear stale activity marker from a previous hard-stop/crash so the
+    // agent doesn't falsely show as "running" before any work begins.
+    await window.api.pine.clearActivity(agentId).catch(() => {})
+
     const hasSession = await window.api.app.claudeSessionExists(agentCwd, found.agent.sessionId)
     let ptyId: string
     try {
@@ -732,6 +736,9 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     // Register exit listener immediately
     registerExitListener(ptyId, agentId, get, set)
+
+    // Clear any stale notification from a previous lifecycle
+    clearNotified(agentId)
 
     // Re-read state after await to avoid overwriting concurrent changes
     const workspaces = get().workspaces.map((ws) => ({
@@ -1038,6 +1045,9 @@ ipcUnsubs.push(window.api.pine.onAgentNotify((agentId) => {
   })
   useAppStore.setState({ workspaces })
 
-  // Persist until the user activates the agent (click/reattach) or it dies
-  notifiedAgents.add(agentId)
+  // Only mark as needing attention if the user isn't already looking at this agent.
+  // If they are, the dot already shows solid green and there's nothing to persist.
+  if (useAppStore.getState().activeAgentId !== agentId) {
+    notifiedAgents.add(agentId)
+  }
 }))

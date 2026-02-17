@@ -48,4 +48,5 @@ export const IPC = {
   PINE_ACTIVITY_UPDATE: 'pine:activity-update',
   PINE_AGENT_NOTIFY: 'pine:agent-notify',
   PINE_ENSURE_HOOKS: 'pine:ensure-hooks',
+  PINE_CLEAR_ACTIVITY: 'pine:clear-activity',
 } as const

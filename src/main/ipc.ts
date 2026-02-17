@@ -250,4 +250,16 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.PINE_ENSURE_HOOKS, async (_e, projectPath: string) => {
     await hooksManager.ensureHooksConfigured(projectPath)
   })
+
+  // Clear stale activity + notify markers for an agent (e.g. before resume after hard-stop)
+  ipcMain.handle(IPC.PINE_CLEAR_ACTIVITY, async (_e, agentId: string) => {
+    if (!UUID_RE.test(agentId)) return
+    for (const dir of ['/tmp/pine-activity', '/tmp/pine-notify']) {
+      try {
+        await unlink(`${dir}/${agentId}`)
+      } catch (err: unknown) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+      }
+    }
+  })
 }

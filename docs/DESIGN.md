@@ -262,6 +262,7 @@ Pine status channels:
   pine:activity-update  event   Active agent IDs (main → renderer, polled)
   pine:agent-notify     event   Agent finished a turn (main → renderer)
   pine:ensure-hooks     invoke  Write CC hook config for a project path
+  pine:clear-activity   invoke  Remove stale activity + notify markers for an agent
 ```
 
 ### State Persistence
@@ -333,7 +334,7 @@ Pine tracks real-time agent activity (running vs idle) without parsing terminal 
 1. **Hook scripts** (`~/.pine/hooks/activity.sh`, `notify.sh`) — written by `HooksManager.ensureScripts()` on app startup. Scripts use `$PINE_AGENT_ID` (injected into agent PTY env) to write marker files to `/tmp/pine-activity/` and `/tmp/pine-notify/`.
 2. **Hook configuration** — `HooksManager.ensureHooksConfigured(projectPath)` writes CC hook entries to `<projectPath>/.claude/settings.local.json`. Called before every agent spawn/resume, using the agent's actual CWD (not the project root) so worktree agents get correctly scoped config.
 3. **Status watcher** (`StatusWatcher`) — polls `/tmp/pine-activity/` and `/tmp/pine-notify/` every 500ms from the main process. Sends `pine:activity-update` (active agent IDs) and `pine:agent-notify` (agent finished turn) events to the renderer.
-4. **Renderer** — `onActivityUpdate` sets `agent.activity` to `'running'` or `'idle'`. `onAgentNotify` transitions the agent to `'idle'` and sets a persistent "needs attention" flag (tracked in a module-level `Set`, cleared when the user activates the agent's tab, reattaches, or the agent dies).
+4. **Renderer** — `onActivityUpdate` sets `agent.activity` to `'running'` or `'idle'`. `onAgentNotify` transitions the agent to `'idle'` and sets a persistent "needs attention" flag (tracked in a module-level `Set`) only if the agent is not already the active tab. Cleared when the user activates the agent's tab, reattaches, resumes, or the agent dies.
 
 **Hook events:**
 - `UserPromptSubmit` → `activity.sh` — touches `/tmp/pine-activity/$PINE_AGENT_ID` (marks agent as running)
@@ -341,7 +342,9 @@ Pine tracks real-time agent activity (running vs idle) without parsing terminal 
 
 **Settings merge:** `ensureHooksConfigured` reads existing `settings.local.json`, merges Pine hook entries (deduplicating by `.pine/hooks/` marker), and writes back. Preserves all non-Pine config (permissions, MCP servers, etc.). If the file exists but contains invalid JSON, Pine bails out without writing to avoid clobbering user data. The dedup filter removes entire hook entries that contain a `.pine/hooks/` command — if a user manually combines their own hooks with Pine hooks inside a single entry object, the non-Pine hooks in that entry would be dropped. This is acceptable because Pine always creates its own single-hook entries and no workflow produces combined entries naturally.
 
-**Status dots** (sidebar + tab bar, synced): solid green (active agent), cyan + spinning ring (running), amber + pulsing ring (needs attention — agent finished a task), grey (idle), hidden (dead). Running and needs-attention share the same ring geometry (inset -2px, 1.5px border) — running rotates, needs-attention pulses opacity. "Needs attention" persists until the user activates the agent (via click or reattach). Cleared on agent death.
+**Status dots** (sidebar + tab bar, synced): solid green (active agent), cyan + spinning ring (running), amber + pulsing ring (needs attention — agent finished a task), grey (idle), hidden (dead). Running and needs-attention share the same ring geometry (inset -2px, 1.5px border) — running rotates, needs-attention pulses opacity. "Needs attention" is only set for background agents (not the currently active tab). Persists until the user activates the agent (via click or reattach). Cleared on agent death and on resume.
+
+**Stale marker cleanup:** `StatusWatcher.cleanup()` removes all markers on app startup. Additionally, `resumeAgent` calls `pine:clear-activity` to remove stale markers for the specific agent before spawning the new PTY, handling the case where an agent was hard-stopped mid-session without firing CC's Stop hook.
 
 ### Menu Bar
 
