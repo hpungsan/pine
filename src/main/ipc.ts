@@ -34,7 +34,11 @@ export function getHooksManager(): HooksManager {
 
 export function registerIpcHandlers(): void {
   // ── PTY handlers ──
+  // Allowlist: only 'claude' (agents) or no command (bottom shells) permitted.
   ipcMain.handle(IPC.PTY_CREATE, async (_e, workingDir: string, command?: string[], extraEnv?: Record<string, string>) => {
+    if (command && command.length > 0 && command[0] !== 'claude') {
+      throw new Error(`PTY command not allowed: ${command[0]}`)
+    }
     const win = BrowserWindow.fromWebContents(_e.sender)
     if (!win) throw new Error('No window found')
     return ptyManager.create(workingDir, win.webContents, command, extraEnv)

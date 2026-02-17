@@ -307,8 +307,8 @@ Each read-only method: try/catch → return null/'' on failure. No error dialogs
 
 - `PtyManager` maintains `Map<id, PtyInstance>` in main process
 - `create(cwd, webContents, command?, extraEnv?)` spawns via node-pty, streams data over `pty:data:{id}` channel
+- **Command allowlist:** The `pty:create` IPC handler rejects any command where `command[0]` is not `'claude'`. Only two patterns are permitted: `['claude', ...]` (agents) or no command (bottom shells, defaults to `$SHELL`).
 - PTY env inherits `process.env` but strips `CLAUDECODE` to prevent false "nested sessions" detection when Pine is launched from within a Claude Code session. Agent PTYs receive `PINE_AGENT_ID` via `extraEnv` for hook-based status tracking.
-- When `command` is omitted, spawns `$SHELL` (used by bottom shells)
 - `destroy()` sends SIGHUP, then SIGKILL after 3s timeout
 - Process exit sends `pty:exit:{id}` event → renderer updates agent status to dead (or removes bottom shell)
 - `destroyAll()` called on `before-quit` — sends SIGKILL to all PTYs immediately (no grace period, since Electron is exiting)
@@ -340,7 +340,7 @@ Pine tracks real-time agent activity (running vs idle) without parsing terminal 
 - `UserPromptSubmit` → `activity.sh` — touches `/tmp/pine-activity/$PINE_AGENT_ID` (marks agent as running)
 - `Stop` / `Notification` → `notify.sh` — writes `/tmp/pine-notify/$PINE_AGENT_ID`, removes activity marker (marks agent as done)
 
-**Settings merge:** `ensureHooksConfigured` reads existing `settings.local.json`, merges Pine hook entries (deduplicating by `.pine/hooks/` marker), and writes back. Preserves all non-Pine config (permissions, MCP servers, etc.). If the file exists but contains invalid JSON, Pine bails out without writing to avoid clobbering user data. The dedup filter removes entire hook entries that contain a `.pine/hooks/` command — if a user manually combines their own hooks with Pine hooks inside a single entry object, the non-Pine hooks in that entry would be dropped. This is acceptable because Pine always creates its own single-hook entries and no workflow produces combined entries naturally.
+**Settings merge:** `ensureHooksConfigured` reads existing `settings.local.json`, merges Pine hook entries (deduplicating by `.pine/hooks/` marker), and writes back. Preserves all non-Pine config (permissions, MCP servers, etc.). If the file exists but contains invalid JSON, Pine bails out without writing to avoid clobbering user data. The dedup filter strips individual Pine hooks from within entry objects — if a user combines their own hooks with Pine hooks in the same entry, only the Pine hooks are removed and the user's hooks are preserved.
 
 **Status dots** (sidebar + tab bar, synced): solid green (active agent), cyan + spinning ring (running), amber + pulsing ring (needs attention — agent finished a task), grey (idle), hidden (dead). Running and needs-attention share the same ring geometry (inset -2px, 1.5px border) — running rotates, needs-attention pulses opacity. "Needs attention" is only set for background agents (not the currently active tab). Persists until the user activates the agent (via click or reattach). Cleared on agent death and on resume.
 

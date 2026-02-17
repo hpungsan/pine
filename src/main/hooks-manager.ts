@@ -78,21 +78,24 @@ export class HooksManager {
       hooks: [{ type: 'command', command: notifyCmd }],
     }
 
+    const isPineHook = (hook: unknown): boolean =>
+      typeof hook === 'object' &&
+      hook !== null &&
+      typeof (hook as Record<string, unknown>).command === 'string' &&
+      ((hook as Record<string, unknown>).command as string).includes(PINE_HOOKS_MARKER)
+
     const mergeEvent = (event: string, entry: typeof pineActivity) => {
       const existing = Array.isArray(hooks[event]) ? hooks[event] : []
-      // Filter out existing Pine entries (matches both old ~/ and absolute paths)
-      const filtered = existing.filter((e: unknown) => {
-        if (typeof e !== 'object' || e === null) return true
+      // Strip Pine hooks from within entries, preserving any user hooks in the same entry
+      const filtered = existing.map((e: unknown) => {
+        if (typeof e !== 'object' || e === null) return e
         const rec = e as Record<string, unknown>
         const h = Array.isArray(rec.hooks) ? rec.hooks : []
-        return !h.some(
-          (hook: unknown) =>
-            typeof hook === 'object' &&
-            hook !== null &&
-            typeof (hook as Record<string, unknown>).command === 'string' &&
-            ((hook as Record<string, unknown>).command as string).includes(PINE_HOOKS_MARKER)
-        )
-      })
+        const kept = h.filter((hook) => !isPineHook(hook))
+        if (kept.length === h.length) return e  // no Pine hooks, keep as-is
+        if (kept.length === 0) return null       // entry was all Pine hooks, drop it
+        return { ...rec, hooks: kept }
+      }).filter((e) => e !== null)
       hooks[event] = [...filtered, entry]
     }
 
