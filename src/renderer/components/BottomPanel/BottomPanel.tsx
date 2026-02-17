@@ -38,7 +38,7 @@ export function BottomPanel() {
             </div>
           ))}
         </div>
-        <button className={styles.addButton} onClick={addBottomShell}>
+        <button className={styles.addButton} onClick={addBottomShell} data-testid="add-shell-btn">
           +
         </button>
         <div className={styles.spacer} />

@@ -136,13 +136,14 @@ export function Sidebar() {
         <div className={styles.titleDragRegion} />
         <div className={styles.projectSelector}>
           <div className={styles.projectBar}>
-            <span className={styles.projectName}>
+            <span className={styles.projectName} data-testid="project-name">
               {projectName ?? 'No project'}
             </span>
             <button
               className={styles.dropdownTrigger}
               onClick={() => setProjectDropdownOpen(!projectDropdownOpen)}
               title="Switch project"
+              data-testid="project-dropdown"
             >
               &#9662;
             </button>
@@ -156,12 +157,14 @@ export function Sidebar() {
                     key={p.id}
                     className={`${styles.dropdownItem} ${p.id === activeProjectId ? styles.dropdownItemActive : ''}`}
                     onClick={() => { switchProject(p.id); setProjectDropdownOpen(false) }}
+                    data-testid="project-dropdown-item"
                   >
                     <span className={styles.dropdownItemName}>{p.name}</span>
                     <button
                       className={styles.dropdownItemDelete}
                       onClick={(e) => handleRemoveProject(e, p.id, p.name)}
                       title="Remove project"
+                      data-testid="project-remove-btn"
                     >
                       ✕
                     </button>
@@ -198,6 +201,7 @@ export function Sidebar() {
             <div
               className={styles.workspaceHeader}
               onClick={() => toggleWorkspaceCollapsed(workspace.id)}
+              data-testid="workspace-header"
             >
               <span className={`${styles.chevron} ${!workspace.collapsed ? styles.chevronOpen : ''}`}>
                 &#9654;
@@ -252,6 +256,7 @@ export function Sidebar() {
                 className={styles.deleteBtn}
                 onClick={(e) => handleDeleteWorkspace(e, workspace.id, workspace.name, workspace.agents.length)}
                 title="Delete workspace"
+                data-testid="workspace-delete-btn"
               >
                 &#10005;
               </button>
@@ -264,10 +269,6 @@ export function Sidebar() {
 
             {!workspace.collapsed && (
               <div className={styles.agentList}>
-                {workspace.agents.length === 0 && (
-                  <div className={styles.emptyHint}>No agents yet</div>
-                )}
-
                 {workspace.agents.map((agent) => {
                   const isActive = !settingsOpen && agent.id === activeAgentId
                   const dotClass = agent.status === 'dead'
@@ -284,6 +285,7 @@ export function Sidebar() {
                       key={agent.id}
                       className={`${styles.agentItem} ${agent.id === activeAgentId ? styles.active : ''}`}
                       onClick={() => handleAgentClick(agent)}
+                      data-testid="agent-item"
                     >
                       <span className={`${styles.statusDot} ${dotClass}`} />
                       {editingId === agent.id ? (
@@ -326,6 +328,7 @@ export function Sidebar() {
                 <button
                   className={styles.addBtn}
                   onClick={() => setNewAgentWorkspaceId(workspace.id)}
+                  data-testid="new-agent-btn"
                 >
                   <span className={styles.addIcon}>+</span>
                   New agent
@@ -341,6 +344,7 @@ export function Sidebar() {
           <button
             className={styles.addBtn}
             onClick={() => setShowNewWorkspace(true)}
+            data-testid="new-workspace-btn"
           >
             <span className={styles.addIcon}>+</span>
             New workspace
@@ -349,6 +353,7 @@ export function Sidebar() {
         <button
           className={`${styles.addBtn} ${settingsOpen ? styles.settingsActive : ''}`}
           onClick={toggleSettings}
+          data-testid="settings-btn"
         >
           <span className={styles.addIcon}>&#9881;</span>
           Settings

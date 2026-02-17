@@ -362,7 +362,25 @@ Pine | Edit | View | Terminal | Window
 
 ## Testing
 
+### Unit Tests
+
 Pure logic extracted from IPC handlers into `session-utils.ts` is tested with `bun test`. Tests live in `__tests__/` directories next to their source modules. The CI workflow runs `tsc --noEmit` and `bun test` on every push and PR. `@types/bun` provides type declarations for `bun:test`.
+
+### E2E Tests
+
+Playwright with `_electron` support launches the real built app and tests through DOM + Zustand store access. Tests live in `e2e/tests/` — 3 spec files with 6 focused smoke tests that cross IPC/filesystem/git boundaries:
+
+- `project-lifecycle.spec.ts` — Project open, persistence to disk, hydration across 2 Electron launches (reuses `stateDir`/`tmpDir` via `LaunchOpts`)
+- `worktree.spec.ts` — Worktree create + clean remove, dirty-delete → ConfirmDialog → force-delete (verifies disk state)
+- `ui-wiring.spec.ts` — ConfirmDialog via workspace delete + keyboard (Escape/Enter), settings theme toggle affects DOM, bottom panel shell lifecycle
+
+**State isolation:** `PINE_STATE_DIR` and `PINE_TMP_DIR` env vars redirect all persistence and marker files to temp directories. Tests never touch `~/.pine/` or `/tmp/pine-*`. The window is hidden when `CI_TEST=1` is set.
+
+**Store access:** When `CI_TEST=1`, the renderer exposes the Zustand store on `window.__store`. Test helpers use `page.evaluate()` to read state and invoke actions directly, bypassing native dialogs.
+
+**Lifecycle:** Tests within a file run sequentially (`serial` mode) and share one Electron instance + accumulated state. `launchPine()` accepts optional `{ stateDir, tmpDir }` to reuse existing dirs across launches (used by the hydration test). Cleanup only deletes dirs that the launch created.
+
+**Run:** `bun run test:e2e` (builds first, then runs all tests). 4 Electron launches total, ~11s runtime.
 
 ---
 

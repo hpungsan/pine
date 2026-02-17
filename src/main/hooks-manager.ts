@@ -2,11 +2,13 @@ import { mkdir, writeFile, readFile, chmod } from 'fs/promises'
 import { join } from 'path'
 import { homedir } from 'os'
 
-const HOOKS_DIR = join(homedir(), '.pine', 'hooks')
+const HOOKS_DIR = process.env.PINE_STATE_DIR
+  ? join(process.env.PINE_STATE_DIR, 'hooks')
+  : join(homedir(), '.pine', 'hooks')
 
 const ACTIVITY_SCRIPT = `#!/bin/bash
 [ -z "$PINE_AGENT_ID" ] && exit 0
-DIR="/tmp/pine-activity"
+DIR="\${PINE_TMP_DIR:-/tmp}/pine-activity"
 mkdir -p "$DIR"
 touch "$DIR/$PINE_AGENT_ID"
 exit 0
@@ -14,8 +16,8 @@ exit 0
 
 const NOTIFY_SCRIPT = `#!/bin/bash
 [ -z "$PINE_AGENT_ID" ] && exit 0
-ACTIVITY_DIR="/tmp/pine-activity"
-NOTIFY_DIR="/tmp/pine-notify"
+ACTIVITY_DIR="\${PINE_TMP_DIR:-/tmp}/pine-activity"
+NOTIFY_DIR="\${PINE_TMP_DIR:-/tmp}/pine-notify"
 mkdir -p "$NOTIFY_DIR"
 # Atomic write: tmp + mv
 TMPFILE="$NOTIFY_DIR/.$PINE_AGENT_ID.tmp"
@@ -68,8 +70,9 @@ export class HooksManager {
         : {}
     config.hooks = hooks
 
-    const activityCmd = join(homedir(), '.pine', 'hooks', 'activity.sh')
-    const notifyCmd = join(homedir(), '.pine', 'hooks', 'notify.sh')
+    const stateBase = process.env.PINE_STATE_DIR || join(homedir(), '.pine')
+    const activityCmd = join(stateBase, 'hooks', 'activity.sh')
+    const notifyCmd = join(stateBase, 'hooks', 'notify.sh')
 
     const pineActivity = {
       hooks: [{ type: 'command', command: activityCmd }],

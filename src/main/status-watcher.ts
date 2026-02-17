@@ -2,8 +2,9 @@ import { readdir, unlink } from 'fs/promises'
 import type { BrowserWindow } from 'electron'
 import { IPC } from '../shared/ipc-channels'
 
-const ACTIVITY_DIR = '/tmp/pine-activity'
-const NOTIFY_DIR = '/tmp/pine-notify'
+const TMP_BASE = process.env.PINE_TMP_DIR || '/tmp'
+const ACTIVITY_DIR = `${TMP_BASE}/pine-activity`
+const NOTIFY_DIR = `${TMP_BASE}/pine-notify`
 
 export class StatusWatcher {
   private interval: ReturnType<typeof setInterval> | null = null

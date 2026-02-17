@@ -25,7 +25,7 @@ export function ConfirmDialog({ title, message, confirmLabel = 'Delete', onConfi
 
   return (
     <div className={styles.overlay} onClick={onCancel}>
-      <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
+      <div className={styles.dialog} onClick={(e) => e.stopPropagation()} data-testid="confirm-dialog">
         <div className={styles.title}>{title}</div>
         <div className={styles.message}>{message}</div>
         {checkbox && (
@@ -39,11 +39,12 @@ export function ConfirmDialog({ title, message, confirmLabel = 'Delete', onConfi
           </label>
         )}
         <div className={styles.actions}>
-          <button className={styles.cancelBtn} onClick={onCancel}>Cancel</button>
+          <button className={styles.cancelBtn} onClick={onCancel} data-testid="cancel-btn">Cancel</button>
           <button
             className={destructive ? styles.destructiveBtn : styles.confirmBtn}
             onClick={onConfirm}
             autoFocus
+            data-testid="confirm-btn"
           >
             {confirmLabel}
           </button>

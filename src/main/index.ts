@@ -28,6 +28,7 @@ fixPath()
 let mainWindow: BrowserWindow | null = null
 
 function createWindow(): void {
+  const isTest = !!process.env.CI_TEST
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
@@ -37,15 +38,20 @@ function createWindow(): void {
     trafficLightPosition: { x: 12, y: 12 },
     backgroundColor: '#1a1a1a',
     show: false,
+    paintWhenInitiallyHidden: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: false,
+      // Keep timers/rendering predictable even if the window is never shown during e2e.
+      backgroundThrottling: !isTest,
     },
   })
 
   mainWindow.on('ready-to-show', () => {
+    // "Headless-ish" for Playwright Electron runs: don't show the window unless explicitly requested.
+    if (isTest && process.env.PINE_E2E_SHOW_WINDOW !== '1') return
     mainWindow?.show()
   })
 

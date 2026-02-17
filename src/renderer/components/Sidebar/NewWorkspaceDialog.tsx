@@ -82,7 +82,7 @@ export function NewWorkspaceDialog({ defaultName, isGitRepo, projectPath, onConf
 
   return (
     <div className={styles.overlay} onClick={creating ? undefined : onCancel}>
-      <div className={styles.dialog} onClick={(e) => e.stopPropagation()}>
+      <div className={styles.dialog} onClick={(e) => e.stopPropagation()} data-testid="new-workspace-dialog">
         <div className={styles.title}>New Workspace</div>
 
         <div className={styles.fieldGroup}>
@@ -93,6 +93,7 @@ export function NewWorkspaceDialog({ defaultName, isGitRepo, projectPath, onConf
             onChange={(e) => setName(e.target.value)}
             autoFocus
             disabled={creating}
+            data-testid="workspace-name-input"
           />
         </div>
 
@@ -189,11 +190,12 @@ export function NewWorkspaceDialog({ defaultName, isGitRepo, projectPath, onConf
         )}
 
         <div className={styles.actions}>
-          <button className={styles.cancelBtn} onClick={onCancel} disabled={creating}>Cancel</button>
+          <button className={styles.cancelBtn} onClick={onCancel} disabled={creating} data-testid="cancel-btn">Cancel</button>
           <button
             className={styles.confirmBtn}
             onClick={handleConfirm}
             disabled={!canConfirm() || creating}
+            data-testid="workspace-create-btn"
           >
             {creating ? 'Creating...' : 'Create'}
           </button>

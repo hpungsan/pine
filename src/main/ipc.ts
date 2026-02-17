@@ -19,7 +19,7 @@ import {
 const ptyManager = new PtyManager()
 const gitService = new GitService()
 const hooksManager = new HooksManager()
-const STATE_DIR = join(homedir(), '.pine')
+const STATE_DIR = process.env.PINE_STATE_DIR || join(homedir(), '.pine')
 const PROJECTS_DIR = join(STATE_DIR, 'projects')
 const STATE_FILE = join(STATE_DIR, 'state.json')
 const STATE_TMP = join(STATE_DIR, 'state.json.tmp')
@@ -258,7 +258,8 @@ export function registerIpcHandlers(): void {
   // Clear stale activity + notify markers for an agent (e.g. before resume after hard-stop)
   ipcMain.handle(IPC.PINE_CLEAR_ACTIVITY, async (_e, agentId: string) => {
     if (!UUID_RE.test(agentId)) return
-    for (const dir of ['/tmp/pine-activity', '/tmp/pine-notify']) {
+    const tmpBase = process.env.PINE_TMP_DIR || '/tmp'
+    for (const dir of [`${tmpBase}/pine-activity`, `${tmpBase}/pine-notify`]) {
       try {
         await unlink(`${dir}/${agentId}`)
       } catch (err: unknown) {
