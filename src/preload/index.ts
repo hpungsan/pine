@@ -4,8 +4,8 @@ import { IPC } from '../shared/ipc-channels'
 
 const api = {
   pty: {
-    create: (workingDir: string, command?: string[]) =>
-      ipcRenderer.invoke(IPC.PTY_CREATE, workingDir, command),
+    create: (workingDir: string, command?: string[], extraEnv?: Record<string, string>) =>
+      ipcRenderer.invoke(IPC.PTY_CREATE, workingDir, command, extraEnv),
     write: (ptyId: string, data: string) =>
       ipcRenderer.send(IPC.PTY_WRITE, ptyId, data),
     resize: (ptyId: string, cols: number, rows: number) =>
@@ -109,6 +109,23 @@ const api = {
       ipcRenderer.on(IPC.MENU_ZOOM_RESET, listener)
       return () => { ipcRenderer.removeListener(IPC.MENU_ZOOM_RESET, listener) }
     },
+  },
+
+  pine: {
+    onActivityUpdate: (callback: (activeAgentIds: string[]) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, ids: string[]) => callback(ids)
+      ipcRenderer.on(IPC.PINE_ACTIVITY_UPDATE, listener)
+      return () => { ipcRenderer.removeListener(IPC.PINE_ACTIVITY_UPDATE, listener) }
+    },
+    onAgentNotify: (callback: (agentId: string) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, id: string) => callback(id)
+      ipcRenderer.on(IPC.PINE_AGENT_NOTIFY, listener)
+      return () => { ipcRenderer.removeListener(IPC.PINE_AGENT_NOTIFY, listener) }
+    },
+    ensureHooks: (projectPath: string) =>
+      ipcRenderer.invoke(IPC.PINE_ENSURE_HOOKS, projectPath),
+    clearActivity: (agentId: string) =>
+      ipcRenderer.invoke(IPC.PINE_CLEAR_ACTIVITY, agentId),
   },
 }
 

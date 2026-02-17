@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, useRef } from 'react'
-import { useAppStore } from '../../store/app-store'
+import { useAppStore, isRecentlyNotified } from '../../store/app-store'
 import { AgentMenu } from './AgentMenu'
 import { NewAgentDialog } from './NewAgentDialog'
 import { NewWorkspaceDialog } from './NewWorkspaceDialog'
@@ -269,11 +269,16 @@ export function Sidebar() {
                 )}
 
                 {workspace.agents.map((agent) => {
-                  const dotClass = agent.status === 'alive' && agent.attached
-                    ? styles.alive
-                    : agent.status === 'alive' && !agent.attached
-                    ? styles.detached
-                    : styles.dead
+                  const isActive = !settingsOpen && agent.id === activeAgentId
+                  const dotClass = agent.status === 'dead'
+                    ? styles.dead
+                    : isActive
+                    ? styles.activeTab
+                    : agent.activity === 'running'
+                    ? styles.running
+                    : isRecentlyNotified(agent.id)
+                    ? styles.needsAttention
+                    : styles.idle
                   return (
                     <div
                       key={agent.id}

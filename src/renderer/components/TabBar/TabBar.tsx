@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { useAppStore } from '../../store/app-store'
+import { useAppStore, isRecentlyNotified } from '../../store/app-store'
 import styles from './TabBar.module.css'
 
 export function TabBar() {
@@ -23,13 +23,22 @@ export function TabBar() {
   return (
     <div className={styles.tabBar}>
       <div className={styles.tabList}>
-        {attachedAgents.map((agent) => (
+        {attachedAgents.map((agent) => {
+          const isActive = !settingsOpen && agent.id === activeAgentId
+          const dotClass = isActive
+            ? styles.activeTab
+            : agent.activity === 'running'
+            ? styles.running
+            : isRecentlyNotified(agent.id)
+            ? styles.needsAttention
+            : styles.idle
+          return (
           <div
             key={agent.id}
-            className={`${styles.tab} ${!settingsOpen && agent.id === activeAgentId ? styles.active : ''}`}
+            className={`${styles.tab} ${isActive ? styles.active : ''}`}
             onClick={() => setActiveAgent(agent.id)}
           >
-            <span className={styles.statusDot} />
+            <span className={`${styles.statusDot} ${dotClass}`} />
             <span className={styles.tabTitle}>{agent.name}</span>
             <button
               className={styles.closeButton}
@@ -38,7 +47,8 @@ export function TabBar() {
               ✕
             </button>
           </div>
-        ))}
+          )
+        })}
 
         {settingsOpen && (
           <div

@@ -48,7 +48,7 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - Status: **alive** (process running) or **dead** (process exited)
 - Attached state: **attached** (visible in tab bar) or **detached** (running in background, no tab). `attached` is runtime-only, not persisted — all agents start as attached on load.
 - **Attached** agents appear in the tab bar. Closing a tab **detaches** the agent (hides tab, PTY keeps running) rather than killing it.
-- **Detached** agents show an amber dot in the sidebar. Clicking reattaches them to the tab bar.
+- **Detached** agents show a status dot in the sidebar based on state (running = cyan + spinning ring, needs attention = amber + pulsing ring, idle = grey). Clicking reattaches them to the tab bar.
 - **Agent overflow menu** (⋮) in the sidebar provides: Rename, Stop Agent (kills PTY), Remove (deletes from Pine), Copy Session ID.
 - "Stop" kills the PTY via `pty.destroy()`. "Remove" kills the PTY and deletes the agent from state entirely (with confirmation dialog). The dialog includes an "Also delete session data" checkbox (unchecked by default) that deletes the `.jsonl` session file from `~/.claude/projects/` when checked.
 
@@ -97,7 +97,7 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - **Tab bar:** Active agent tabs with close buttons, settings tab. Drag region for window movement.
 - **Main area:** Terminal for the selected agent (vertical Allotment split with bottom panel).
 - **Bottom panel:** Utility shell terminals, hidden by default.
-- **Visual indicators:** Agent status dot in sidebar — green (alive + attached), amber (alive + detached), gray (dead). Clickable git branch icon on workspaces (expands to show branch name). `WT` badge on worktree workspaces. Overflow menu (⋮) per agent.
+- **Visual indicators:** Status dots synced between sidebar and tab bar — solid green (active agent), cyan + spinning ring (running), amber + pulsing ring (needs attention / just finished), grey (idle), hidden (dead). Running and needs-attention use the same ring geometry (inset -2px, 1.5px border); running rotates, needs-attention pulses. "Needs attention" persists until the user activates that agent. Clickable git branch icon on workspaces (expands to show branch name). `WT` badge on worktree workspaces. Overflow menu (⋮) per agent.
 
 ### Data Model
 
@@ -136,6 +136,7 @@ Agent
   ├── status: "alive" | "dead"
   ├── ptyId: string | null (runtime only, not persisted)
   ├── attached: boolean (runtime only, not persisted — defaults to true)
+  ├── activity: "running" | "idle" | null (runtime only, not persisted — tracks CC hook signals)
   ├── createdAt: number (epoch ms)
   └── lastActiveAt: number (epoch ms)
 
@@ -198,14 +199,14 @@ BottomShell (ephemeral, not persisted)
 Main Process (Node.js)          Preload (contextBridge)       Renderer (React)
 ├── pty-manager.ts              └── index.ts                  ├── App.tsx (Allotment layout)
 ├── git-service.ts                  exposes window.api        ├── store/app-store.ts (Zustand)
-├── ipc.ts (handler registry)      namespaces: pty, state,   ├── hooks/useShortcuts.ts
-└── index.ts (app lifecycle,       git, project, app, menu    └── components/
-     menu bar)                                                    TabBar, Sidebar,
-                                                                  AgentMenu, Terminal,
-                                                                  BottomPanel, SettingsPanel...
+├── hooks-manager.ts               namespaces: pty, state,   ├── hooks/useShortcuts.ts
+├── status-watcher.ts              git, project, app,         └── components/
+├── ipc.ts (handler registry)      menu, pine                     TabBar, Sidebar,
+└── index.ts (app lifecycle,                                      AgentMenu, Terminal,
+     menu bar)                                                    BottomPanel, SettingsPanel...
 ```
 
-**IPC pattern:** Renderer calls `window.api.*` → preload uses `ipcRenderer.invoke()` / `.send()` → main process handlers in `ipc.ts` delegate to `PtyManager` or `GitService`. High-frequency channels (PTY write/resize/destroy) use fire-and-forget `send()`; request-response channels (create, list, reattach, git ops) use `invoke()`.
+**IPC pattern:** Renderer calls `window.api.*` → preload uses `ipcRenderer.invoke()` / `.send()` → main process handlers in `ipc.ts` delegate to `PtyManager`, `GitService`, or `HooksManager`. High-frequency channels (PTY write/resize/destroy) use fire-and-forget `send()`; request-response channels (create, list, reattach, git ops) use `invoke()`. Status events (`pine:*`) flow from main → renderer via `webContents.send()`.
 
 **Menu IPC:** Main process menu items send events to renderer via `webContents.send()`. Renderer listens via `window.api.menu.*` callbacks (e.g., `onToggleTerminal`, `onNewTerminal`).
 
@@ -256,6 +257,12 @@ Menu channels (main → renderer):
   menu:zoom-in          event   Increase terminal font size
   menu:zoom-out         event   Decrease terminal font size
   menu:zoom-reset       event   Reset terminal font size to default
+
+Pine status channels:
+  pine:activity-update  event   Active agent IDs (main → renderer, polled)
+  pine:agent-notify     event   Agent finished a turn (main → renderer)
+  pine:ensure-hooks     invoke  Write CC hook config for a project path
+  pine:clear-activity   invoke  Remove stale activity + notify markers for an agent
 ```
 
 ### State Persistence
@@ -264,7 +271,7 @@ Menu channels (main → renderer):
 - **Sync flush** on `beforeunload` via `ipcRenderer.sendSync` → `writeFileSync` for both files
 - **Atomic writes**: main process writes to `.tmp`, renames to final path
 - **Global persisted slice** contains: project list, active project ID, theme, font size, UI scale
-- **Project persisted slice** strips runtime fields (`ptyId`, `attached`) and writes all agents as `status: "dead"`
+- **Project persisted slice** strips runtime fields (`ptyId`, `attached`, `activity`) and writes all agents as `status: "dead"`
 - **Hydration**: on startup, kills any PTYs remaining in the main process map (HMR cleanup), loads global state, then loads active project if one exists, marks all agents dead, clears `activeAgentId`
 - **Theme**, **font size**, and **UI scale** are global; bottom shells are not persisted
 - **UI scale** is applied via a `--ui-scale` CSS custom property on `:root`. The `--text-*` design tokens use `calc(Npx * var(--ui-scale))`. The CSS var is set from a Zustand subscriber in `index.tsx` (same pattern as theme).
@@ -299,9 +306,9 @@ Each read-only method: try/catch → return null/'' on failure. No error dialogs
 ### PTY Lifecycle
 
 - `PtyManager` maintains `Map<id, PtyInstance>` in main process
-- `create(cwd, webContents, command?)` spawns via node-pty, streams data over `pty:data:{id}` channel
-- PTY env inherits `process.env` but strips `CLAUDECODE` to prevent false "nested sessions" detection when Pine is launched from within a Claude Code session
-- When `command` is omitted, spawns `$SHELL` (used by bottom shells)
+- `create(cwd, webContents, command?, extraEnv?)` spawns via node-pty, streams data over `pty:data:{id}` channel
+- **Command allowlist:** The `pty:create` IPC handler rejects any command where `command[0]` is not `'claude'`. Only two patterns are permitted: `['claude', ...]` (agents) or no command (bottom shells, defaults to `$SHELL`).
+- PTY env inherits `process.env` but strips `CLAUDECODE` to prevent false "nested sessions" detection when Pine is launched from within a Claude Code session. Agent PTYs receive `PINE_AGENT_ID` via `extraEnv` for hook-based status tracking.
 - `destroy()` sends SIGHUP, then SIGKILL after 3s timeout
 - Process exit sends `pty:exit:{id}` event → renderer updates agent status to dead (or removes bottom shell)
 - `destroyAll()` called on `before-quit` — sends SIGKILL to all PTYs immediately (no grace period, since Electron is exiting)
@@ -313,11 +320,31 @@ Each read-only method: try/catch → return null/'' on failure. No error dialogs
 - **Resume agent**: checks if session file exists on disk (`~/.claude/projects/<encoded-path>/<sessionId>.jsonl`). If yes, spawns `claude --resume <sessionId>`. If no (agent was created but user never sent a message), spawns `claude --session-id <sessionId>` to start fresh.
   - **NOTE:** The encoded path (e.g., `-Users-foo-myproject`) is derived by mirroring Claude Code's internal project path encoding. This is a brittle coupling — if Claude Code changes its encoding scheme, the existence check silently returns false and falls back to `--session-id`, which then errors with "session ID already in use." See: https://github.com/anthropics/claude-code/issues/5524
   - The lookup uses `workspace.path` (= git root), not `agent.cwd`, because Claude Code resolves its project path to the git root regardless of launch CWD.
-- **Session listing**: `app:list-claude-sessions` reads `.jsonl` files from `~/.claude/projects/<encoded>/`, filters to UUID-named files (skips subdirectories/subagent sessions), reads first 8KB of each file to extract the first user message, returns results sorted by mtime desc. CC-specific knowledge is contained entirely in `ipc.ts`.
+- **Session listing**: `app:list-claude-sessions` reads `.jsonl` files from `~/.claude/projects/<encoded>/`, filters to UUID-named files (skips subdirectories/subagent sessions), reads first 8KB of each file to extract the first user message, returns results sorted by mtime desc. Files with no user message (e.g., CC file-history-snapshot metadata) are excluded. CC-specific knowledge is contained entirely in `ipc.ts`.
 - **Session preview**: `app:preview-claude-session` reads the first 512KB of a session file, extracts user/assistant message pairs (200 chars each, whitespace-normalized), skipping tool-use and tool-result turns. Returns `SessionMessage[]`. Used by the import dialog's side panel.
 - **Import edge case**: If a user pastes a UUID from a different project, `claudeSessionExists()` checks the current project's encoded path only — returns false and the import dialog blocks the import. Switch to the correct workspace (project) to import that session ID.
 - `--session-id` is for new sessions only (errors if session already exists). `--resume` loads an existing session.
 - No stdout parsing — Pine owns the session ID before the process starts
+
+### Agent Status Monitoring
+
+Pine tracks real-time agent activity (running vs idle) without parsing terminal output, using Claude Code's project-local hooks system.
+
+**Architecture:**
+1. **Hook scripts** (`~/.pine/hooks/activity.sh`, `notify.sh`) — written by `HooksManager.ensureScripts()` on app startup. Scripts use `$PINE_AGENT_ID` (injected into agent PTY env) to write marker files to `/tmp/pine-activity/` and `/tmp/pine-notify/`.
+2. **Hook configuration** — `HooksManager.ensureHooksConfigured(projectPath)` writes CC hook entries to `<projectPath>/.claude/settings.local.json`. Called before every agent spawn/resume, using the agent's actual CWD (not the project root) so worktree agents get correctly scoped config.
+3. **Status watcher** (`StatusWatcher`) — polls `/tmp/pine-activity/` and `/tmp/pine-notify/` every 500ms from the main process. Sends `pine:activity-update` (active agent IDs) and `pine:agent-notify` (agent finished turn) events to the renderer.
+4. **Renderer** — `onActivityUpdate` sets `agent.activity` to `'running'` or `'idle'`. `onAgentNotify` transitions the agent to `'idle'` and sets a persistent "needs attention" flag (tracked in a module-level `Set`) only if the agent is not already the active tab. Cleared when the user activates the agent's tab, reattaches, resumes, or the agent dies.
+
+**Hook events:**
+- `UserPromptSubmit` → `activity.sh` — touches `/tmp/pine-activity/$PINE_AGENT_ID` (marks agent as running)
+- `Stop` / `Notification` → `notify.sh` — writes `/tmp/pine-notify/$PINE_AGENT_ID`, removes activity marker (marks agent as done)
+
+**Settings merge:** `ensureHooksConfigured` reads existing `settings.local.json`, merges Pine hook entries (deduplicating by `.pine/hooks/` marker), and writes back. Preserves all non-Pine config (permissions, MCP servers, etc.). If the file exists but contains invalid JSON, Pine bails out without writing to avoid clobbering user data. The dedup filter strips individual Pine hooks from within entry objects — if a user combines their own hooks with Pine hooks in the same entry, only the Pine hooks are removed and the user's hooks are preserved.
+
+**Status dots** (sidebar + tab bar, synced): solid green (active agent), cyan + spinning ring (running), amber + pulsing ring (needs attention — agent finished a task), grey (idle), hidden (dead). Running and needs-attention share the same ring geometry (inset -2px, 1.5px border) — running rotates, needs-attention pulses opacity. "Needs attention" is only set for background agents (not the currently active tab). Persists until the user activates the agent (via click or reattach). Cleared on agent death and on resume.
+
+**Stale marker cleanup:** `StatusWatcher.cleanup()` removes all markers on app startup. Additionally, `resumeAgent` calls `pine:clear-activity` to remove stale markers for the specific agent before spawning the new PTY, handling the case where an agent was hard-stopped mid-session without firing CC's Stop hook.
 
 ### Menu Bar
 
@@ -363,3 +390,7 @@ The `index.tsx` subscriber that syncs `data-theme` and `--ui-scale` to the DOM f
 ### Inline ref callbacks on edit inputs
 
 The inline `ref={(el) => { if (el) el.select() }}` on workspace/agent rename inputs creates a new function identity per render. In React 18+, this causes the callback to re-fire on external re-renders, potentially re-selecting text while the user is mid-edit. In practice this rarely manifests because the inputs use `defaultValue` (uncontrolled) and external re-renders during active editing are uncommon.
+
+### StatusWatcher cleanup deletes all marker files
+
+`StatusWatcher.cleanup()` removes all entries in `/tmp/pine-activity/` and `/tmp/pine-notify/` on startup. If multiple Pine instances run concurrently, one instance's cleanup can delete another's markers — causing a brief missed status update until the next hook fires. Acceptable for Pine's current single-instance scope.
