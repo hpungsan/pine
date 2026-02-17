@@ -143,6 +143,7 @@ export class GitService {
       if (!raw.includes('/')) continue
       const slash = raw.indexOf('/')
       const name = raw.slice(slash + 1)
+      if (name === 'HEAD') continue
       if (!seen.has(name)) { seen.add(name); branches.push(name) }
     }
     return branches

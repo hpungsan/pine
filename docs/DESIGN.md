@@ -364,7 +364,7 @@ Pine | Edit | View | Terminal | Window
 
 ### Unit Tests
 
-Pure logic extracted from IPC handlers into `session-utils.ts` is tested with `bun test`. Tests live in `__tests__/` directories next to their source modules. The CI workflow runs `tsc --noEmit` and `bun test` on every push and PR. `@types/bun` provides type declarations for `bun:test`.
+Unit tests run via `bun test`. Tests live in `__tests__/` directories next to their source modules: session-utils (path encoding, JSONL parsing), git-service integration (worktree CRUD, `getBranches` parsing, `branchExists`), hooks-manager (config merge, dedup, edge cases), and store actions (clamping, rename, collapse, import/remove/detach agent fallback). The CI workflow runs `tsc --noEmit` and `bun test` on every push and PR. `@types/bun` provides type declarations for `bun:test`.
 
 ### E2E Tests
 

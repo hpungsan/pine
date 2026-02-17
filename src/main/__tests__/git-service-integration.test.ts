@@ -141,6 +141,63 @@ describe('GitService integration', () => {
     })
   })
 
+  describe('getBranches', () => {
+    test('returns local branch names when no remote exists', async () => {
+      gitSync(['branch', 'feature-a'], repoPath)
+      gitSync(['branch', 'feature-b'], repoPath)
+
+      const branches = await service.getBranches(repoPath)
+      expect(branches).toContain('main')
+      expect(branches).toContain('feature-a')
+      expect(branches).toContain('feature-b')
+    })
+
+    test('deduplicates and includes remote-only branches', async () => {
+      // Set up a bare remote
+      const bareRemote = join(tmpDir, 'remote-branches.git')
+      gitSync(['clone', '--bare', repoPath, bareRemote], tmpDir)
+      gitSync(['remote', 'add', 'origin', bareRemote], repoPath)
+      gitSync(['push', 'origin', 'main'], repoPath)
+
+      // Create a remote-only branch
+      const tempClone = join(tmpDir, 'temp-branches')
+      gitSync(['clone', bareRemote, tempClone], tmpDir)
+      gitSync(['config', 'user.email', 'test@test.com'], tempClone)
+      gitSync(['config', 'user.name', 'Test'], tempClone)
+      gitSync(['checkout', '-b', 'remote-only'], tempClone)
+      execFileSync('touch', [join(tempClone, 'file.txt')])
+      gitSync(['add', '.'], tempClone)
+      gitSync(['commit', '-m', 'remote branch'], tempClone)
+      gitSync(['push', 'origin', 'remote-only'], tempClone)
+
+      const branches = await service.getBranches(repoPath)
+      // main should appear once (deduplicated between local + remote)
+      expect(branches.filter((b) => b === 'main')).toHaveLength(1)
+      // remote-only should be included (prefix stripped)
+      expect(branches).toContain('remote-only')
+    })
+
+    test('filters out origin/HEAD entry', async () => {
+      const bareRemote = join(tmpDir, 'remote-head.git')
+      gitSync(['clone', '--bare', repoPath, bareRemote], tmpDir)
+      gitSync(['remote', 'add', 'origin', bareRemote], repoPath)
+      gitSync(['push', 'origin', 'main'], repoPath)
+
+      const branches = await service.getBranches(repoPath)
+      // HEAD should not appear as a branch name
+      expect(branches).not.toContain('HEAD')
+    })
+
+    test('returns empty array for repo with no commits', async () => {
+      const emptyRepo = join(tmpDir, 'empty-repo')
+      execFileSync('mkdir', ['-p', emptyRepo])
+      gitSync(['init', '-b', 'main'], emptyRepo)
+
+      const branches = await service.getBranches(emptyRepo)
+      expect(branches).toEqual([])
+    })
+  })
+
   describe('branchExists', () => {
     test('returns true for existing local branch', async () => {
       expect(await service.branchExists(repoPath, 'main')).toBe(true)
