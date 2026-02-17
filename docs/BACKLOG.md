@@ -122,6 +122,7 @@ Tear down xterm instances for inactive agents to reclaim memory, reconstructing 
 
 ---
 
+
 ## Considered & Deferred
 
 ### Cross-Platform Support

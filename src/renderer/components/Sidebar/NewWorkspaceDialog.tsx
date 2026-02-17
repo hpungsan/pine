@@ -112,6 +112,7 @@ export function NewWorkspaceDialog({ defaultName, isGitRepo, projectPath, onConf
               onClick={() => { if (isGitRepo) setType('worktree') }}
               disabled={!isGitRepo || creating}
               title={!isGitRepo ? 'Worktrees require a git repository' : ''}
+              data-testid="workspace-type-worktree"
             >
               Worktree
             </button>
@@ -134,6 +135,7 @@ export function NewWorkspaceDialog({ defaultName, isGitRepo, projectPath, onConf
                   className={`${styles.typeButton} ${branchMode === 'existing' ? styles.typeButtonActive : ''}`}
                   onClick={() => setBranchMode('existing')}
                   disabled={creating}
+                  data-testid="branch-mode-existing"
                 >
                   Existing
                 </button>
@@ -158,6 +160,7 @@ export function NewWorkspaceDialog({ defaultName, isGitRepo, projectPath, onConf
                   <button
                     className={styles.branchSelectTrigger}
                     onClick={() => setBranchDropdownOpen(!branchDropdownOpen)}
+                    data-testid="branch-dropdown-trigger"
                   >
                     <span className={styles.branchSelectValue}>
                       {existingBranch ?? 'Select branch'}
@@ -173,6 +176,7 @@ export function NewWorkspaceDialog({ defaultName, isGitRepo, projectPath, onConf
                             key={b}
                             className={`${styles.branchItem} ${existingBranch === b ? styles.branchItemSelected : ''}`}
                             onClick={() => { setExistingBranch(b); setBranchDropdownOpen(false) }}
+                            data-testid="branch-dropdown-item"
                           >
                             {b}
                           </div>

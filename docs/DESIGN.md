@@ -366,10 +366,13 @@ Pine | Edit | View | Terminal | Window
 
 Unit tests run via `bun test`. Tests live in `__tests__/` directories next to their source modules: session-utils (path encoding, JSONL parsing), git-service integration (worktree CRUD, `getBranches` parsing, `branchExists`), hooks-manager (config merge, dedup, edge cases), and store actions (clamping, rename, collapse, import/remove/detach agent fallback). The CI workflow runs `tsc --noEmit` and `bun test` on every push and PR. `@types/bun` provides type declarations for `bun:test`.
 
+**Test discovery:** `bunfig.toml` sets `root = "src"` to prevent `bun test` from picking up Playwright E2E specs under `e2e/`. Unit tests must live under `src/` (e.g., `src/main/__tests__/`). Test files placed outside `src/` will be silently skipped.
+
 ### E2E Tests
 
-Playwright with `_electron` support launches the real built app and tests through DOM + Zustand store access. Tests live in `e2e/tests/` — 3 spec files with 6 focused smoke tests that cross IPC/filesystem/git boundaries:
+Playwright with `_electron` support launches the real built app and tests through DOM + Zustand store access. Tests live in `e2e/tests/` — 4 spec files with 8 smoke tests that cross IPC/filesystem/git boundaries:
 
+- `dialog-flows.spec.ts` — DOM-driven dialog flows: NewAgentDialog (open → fill → create), NewWorkspaceDialog with worktree branch picker (open → worktree type → existing branch dropdown → select → create)
 - `project-lifecycle.spec.ts` — Project open, persistence to disk, hydration across 2 Electron launches (reuses `stateDir`/`tmpDir` via `LaunchOpts`)
 - `worktree.spec.ts` — Worktree create + clean remove, dirty-delete → ConfirmDialog → force-delete (verifies disk state)
 - `ui-wiring.spec.ts` — ConfirmDialog via workspace delete + keyboard (Escape/Enter), settings theme toggle affects DOM, bottom panel shell lifecycle
@@ -380,7 +383,9 @@ Playwright with `_electron` support launches the real built app and tests throug
 
 **Lifecycle:** Tests within a file run sequentially (`serial` mode) and share one Electron instance + accumulated state. `launchPine()` accepts optional `{ stateDir, tmpDir }` to reuse existing dirs across launches (used by the hydration test). Cleanup only deletes dirs that the launch created.
 
-**Run:** `bun run test:e2e` (builds first, then runs all tests). 4 Electron launches total, ~11s runtime.
+**Environment:** E2E tests require a GUI session — Electron Playwright launches a real window and cannot run headless. On Linux CI, use Xvfb (`xvfb-run bun run test:e2e`). On macOS CI, ensure the runner has a display (GitHub Actions macOS runners work by default). `ELECTRON_RUN_AS_NODE` is stripped automatically by `launchPine()` (breaks Playwright's Electron harness if set). `ELECTRON_DISABLE_GPU` is set automatically to avoid GPU crashes in CI.
+
+**Run:** `bun run test:e2e` (builds first, then runs all tests). 5 Electron launches total, ~9s runtime.
 
 ---
 

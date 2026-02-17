@@ -24,4 +24,8 @@ export const sel = {
   workspaceDeleteBtn: '[data-testid="workspace-delete-btn"]',
   projectDropdownItem: '[data-testid="project-dropdown-item"]',
   projectRemoveBtn: '[data-testid="project-remove-btn"]',
+  workspaceTypeWorktree: '[data-testid="workspace-type-worktree"]',
+  branchModeExisting: '[data-testid="branch-mode-existing"]',
+  branchDropdownTrigger: '[data-testid="branch-dropdown-trigger"]',
+  branchDropdownItem: '[data-testid="branch-dropdown-item"]',
 } as const

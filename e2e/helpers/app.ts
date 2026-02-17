@@ -1,9 +1,11 @@
 import { _electron as electron } from '@playwright/test'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { mkdtemp, mkdir, rm } from 'fs/promises'
-import { join } from 'path'
+import { join, resolve } from 'path'
 import { tmpdir } from 'os'
-import { resolve } from 'path'
+
+/** Repo root — two levels up from e2e/helpers/ */
+const REPO_ROOT = resolve(__dirname, '..', '..')
 
 export interface PineApp {
   electronApp: ElectronApplication
@@ -32,7 +34,7 @@ export async function launchPine(opts?: LaunchOpts): Promise<PineApp> {
   if (opts?.stateDir && opts?.tmpDir) {
     stateDir = opts.stateDir
     tmpDir = opts.tmpDir
-    root = join(stateDir, '..')
+    root = resolve(stateDir, '..')
   } else {
     root = await mkdtemp(join(tmpdir(), 'pine-e2e-'))
     stateDir = join(root, 'state')
@@ -46,8 +48,12 @@ export async function launchPine(opts?: LaunchOpts): Promise<PineApp> {
   const env = { ...process.env }
   delete env.ELECTRON_RUN_AS_NODE
 
+  // Linux CI: chrome-sandbox requires root-owned SUID binary (mode 4755) which
+  // isn't available in unprivileged CI runners. Disable sandbox there.
+  const extraArgs = process.platform === 'linux' ? ['--no-sandbox'] : []
+
   const electronApp = await electron.launch({
-    args: [resolve('out/main/index.js')],
+    args: [...extraArgs, resolve(REPO_ROOT, 'out/main/index.js')],
     env: {
       ...env,
       CI_TEST: '1',

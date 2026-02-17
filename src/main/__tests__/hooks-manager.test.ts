@@ -97,6 +97,32 @@ describe('HooksManager.ensureHooksConfigured', () => {
     expect(config.hooks.Notification).toHaveLength(1)
   })
 
+  test('deduplicates Pine hooks when PINE_STATE_DIR is set', async () => {
+    const customStateDir = join(tmpdir(), `pine-custom-state-${crypto.randomUUID()}`)
+    const origEnv = process.env.PINE_STATE_DIR
+    process.env.PINE_STATE_DIR = customStateDir
+    try {
+      const customManager = new HooksManager()
+      await customManager.ensureHooksConfigured(testDir)
+      await customManager.ensureHooksConfigured(testDir)
+      await customManager.ensureHooksConfigured(testDir)
+
+      const config = await readConfig(testDir)
+      expect(config.hooks.UserPromptSubmit).toHaveLength(1)
+      expect(config.hooks.Stop).toHaveLength(1)
+      expect(config.hooks.Notification).toHaveLength(1)
+
+      // Verify the commands use the custom state dir, not ~/.pine
+      const cmd = config.hooks.UserPromptSubmit[0].hooks[0].command
+      expect(cmd).toContain(customStateDir)
+      expect(cmd).not.toContain('.pine/hooks/')
+    } finally {
+      if (origEnv === undefined) delete process.env.PINE_STATE_DIR
+      else process.env.PINE_STATE_DIR = origEnv
+      await rm(customStateDir, { recursive: true, force: true }).catch(() => {})
+    }
+  })
+
   test('does not clobber corrupt JSON', async () => {
     const claudeDir = join(testDir, '.claude')
     await mkdir(claudeDir, { recursive: true })
