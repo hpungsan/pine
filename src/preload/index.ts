@@ -130,6 +130,13 @@ const api = {
       ipcRenderer.invoke(IPC.PINE_ENSURE_HOOKS, projectPath),
     clearActivity: (agentId: string) =>
       ipcRenderer.invoke(IPC.PINE_CLEAR_ACTIVITY, agentId),
+    onGitHeadChanged: (callback: () => void) => {
+      const listener = () => callback()
+      ipcRenderer.on(IPC.PINE_GIT_HEAD_CHANGED, listener)
+      return () => { ipcRenderer.removeListener(IPC.PINE_GIT_HEAD_CHANGED, listener) }
+    },
+    watchProject: (projectPath: string | null) =>
+      ipcRenderer.invoke(IPC.PINE_WATCH_PROJECT, projectPath),
   },
 }
 

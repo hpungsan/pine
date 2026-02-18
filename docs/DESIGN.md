@@ -31,7 +31,7 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - **Deleting a worktree**: "Remove Workspace" dialog with an "Also delete worktree directory and session data from disk" checkbox (unchecked by default). When checked, tries `git worktree remove` without `--force` first. If the worktree has uncommitted changes, shows a second confirmation ("Uncommitted Changes — delete anyway?"); force-removes only after explicit user confirmation. Claude Code session files for agents in the workspace are deleted only after successful worktree removal. Local branch cleanup (`git branch -d`) is performed only when Pine created the branch (not when the user selected an existing branch).
 - **Stale worktree pruning**: `git worktree prune` runs on project open/hydration.
 - **Branch missing indicator**: If a worktree is in detached HEAD and its stored branch no longer exists in `refs/heads/`, an amber `!` appears in the sidebar.
-- **Git refresh**: Branch info auto-refreshes on window focus + 10s polling while focused.
+- **Git refresh**: Branch changes detected instantly via `fs.watch` on `.git/HEAD` (and `.git/worktrees/` recursively for worktree branches). Falls back to 10s polling while focused + refresh on window focus for edge cases where `fs.watch` misses events.
 - Workspaces track and display the current git branch
 - Collapsible in the sidebar. Worktree workspaces show a `wt` badge.
 
@@ -201,9 +201,10 @@ Main Process (Node.js)          Preload (contextBridge)       Renderer (React)
 ├── git-service.ts                  exposes window.api        ├── store/app-store.ts (Zustand)
 ├── hooks-manager.ts               namespaces: pty, state,   ├── hooks/useShortcuts.ts
 ├── status-watcher.ts              git, project, app,         └── components/
-├── ipc.ts (handler registry)      menu, pine                     TabBar, Sidebar,
-└── index.ts (app lifecycle,                                      AgentMenu, Terminal,
-     menu bar)                                                    BottomPanel, SettingsPanel...
+├── git-head-watcher.ts            menu, pine                     TabBar, Sidebar,
+├── ipc.ts (handler registry)                                     AgentMenu, Terminal,
+└── index.ts (app lifecycle,                                      BottomPanel, SettingsPanel...
+     menu bar)
 ```
 
 **IPC pattern:** Renderer calls `window.api.*` → preload uses `ipcRenderer.invoke()` / `.send()` → main process handlers in `ipc.ts` delegate to `PtyManager`, `GitService`, or `HooksManager`. High-frequency channels (PTY write/resize/destroy) use fire-and-forget `send()`; request-response channels (create, list, reattach, git ops) use `invoke()`. Status events (`pine:*`) flow from main → renderer via `webContents.send()`.
@@ -263,6 +264,10 @@ Pine status channels:
   pine:agent-notify     event   Agent finished a turn (main → renderer)
   pine:ensure-hooks     invoke  Write CC hook config for a project path
   pine:clear-activity   invoke  Remove stale activity + notify markers for an agent
+
+Git HEAD watching channels:
+  pine:git-head-changed event   .git/HEAD changed (main → renderer, no payload)
+  pine:watch-project    invoke  Start/stop watching a project path (renderer → main)
 ```
 
 ### State Persistence
@@ -302,6 +307,17 @@ Service in main process. Shells out to `git` via `execFile`:
 Renderer maps these internal error codes to user-facing messages before displaying them in dialogs.
 
 Each read-only method: try/catch → return null/'' on failure. No error dialogs from main process.
+
+### Git HEAD Watcher
+
+`GitHeadWatcher` provides instant branch detection by watching `.git/HEAD` (and `.git/worktrees/` recursively) via `fs.watch`. The 10s poll + window-focus refresh remain as fallback.
+
+- Renderer tells the watcher which project to watch via `pine:watch-project` IPC (driven by a Zustand subscription on `projectPath` + `projectIsGit`).
+- On change, the watcher debounces (300ms) and sends a no-payload `pine:git-head-changed` event to the renderer, which calls `refreshProjectGit()`.
+- On `rename` events (inode replaced during rebase/stash), the watcher re-establishes itself after 500ms to avoid going permanently silent.
+- Errors silently swallowed — poll fallback covers. Watchers use `{ persistent: false }` to avoid keeping the process alive.
+- `refreshProjectGit()` has no concurrency guard — overlapping calls (e.g. focus + HEAD change) are harmless since they converge to the same git state. Acceptable at typical workspace counts (1-5); revisit if workspace count grows significantly.
+- Cleaned up on `before-quit` via `stopAll()`.
 
 ### PTY Lifecycle
 

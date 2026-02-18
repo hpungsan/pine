@@ -11,8 +11,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - run: node node_modules/electron/install.js
       - run: bunx tsc --noEmit
       - run: bun test
-      - run: node node_modules/electron/install.js
       - run: bun run rebuild
       - run: xvfb-run bun run test:e2e

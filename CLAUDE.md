@@ -21,6 +21,7 @@ src/
     git-service.ts       — Git operations (branch, remote, root, worktree CRUD)
     hooks-manager.ts     — CC hook script generation + project-local config
     status-watcher.ts    — Polls /tmp marker files for agent activity/notify
+    git-head-watcher.ts  — fs.watch on .git/HEAD for instant branch detection
   preload/
     index.ts             — contextBridge API (pty, state, git, project, app, menu, pine)
   renderer/
@@ -142,5 +143,7 @@ Agent
 **Agent Status Monitoring** — Implemented. Real-time agent activity tracking via Claude Code hooks. `HooksManager` writes hook scripts to `~/.pine/hooks/` and configures `settings.local.json` per agent CWD. `StatusWatcher` polls `/tmp/pine-activity/` and `/tmp/pine-notify/` at 500ms. Status dots synced between sidebar and tab bar: active agent = solid green, running = cyan + spinning ring, needs attention = amber + pulsing ring (persists until activated), idle = grey, dead = hidden. Hooks use absolute paths and `exit 0` for robustness.
 
 **Worktree Support** — Implemented. Create worktree workspaces with isolated directories and branches (`git worktree add`). Branch picker UI (new or existing branch). Rejects duplicate branch names on creation; reuses existing registered worktrees. Workspace removal is non-destructive by default (opt-in disk deletion via checkbox). Dirty worktree warning before force-delete. Auto-prune stale worktrees on project open. Branch-missing indicators. Auto-refresh git info on window focus with 10s polling.
+
+**Instant Branch Detection** — Implemented. `GitHeadWatcher` watches `.git/HEAD` and `.git/worktrees/` (recursive) via `fs.watch` for instant branch updates. 300ms debounce, re-watch on rename events (rebase/stash), `{ persistent: false }`. Renderer subscribes to project path changes and keeps watcher in sync. 10s poll + window-focus refresh remain as fallback.
 
 Read `docs/DESIGN.md` for full spec. Read `docs/BACKLOG.md` for deferred features.

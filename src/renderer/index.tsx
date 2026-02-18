@@ -4,16 +4,41 @@ import { useAppStore } from './store/app-store'
 import { App } from './App'
 import './styles/global.css'
 
+const unsubs: Array<() => void> = []
+
+if ((import.meta as any).hot) {
+  ;(import.meta as any).hot.dispose(() => {
+    for (const unsub of unsubs) unsub()
+    unsubs.length = 0
+  })
+}
+
 async function main() {
+  // Instant branch detection: refresh git info when .git/HEAD changes
+  unsubs.push(window.api.pine.onGitHeadChanged(() => {
+    useAppStore.getState().refreshProjectGit()
+  }))
+
+  // Keep the git HEAD watcher in sync with the active project.
+  // Wired before hydration so it fires naturally when hydrateFromDisk() sets state.
+  let prevProjectPath: string | null = null
+  unsubs.push(useAppStore.subscribe((state) => {
+    const path = state.projectIsGit ? state.projectPath : null
+    if (path !== prevProjectPath) {
+      prevProjectPath = path
+      window.api.pine.watchProject(path).catch(() => {})
+    }
+  }))
+
   await useAppStore.getState().hydrateFromDisk()
 
   // Apply theme + ui-scale to DOM and keep in sync
   document.documentElement.dataset.theme = useAppStore.getState().theme
   document.documentElement.style.setProperty('--ui-scale', String(useAppStore.getState().uiScale))
-  useAppStore.subscribe((state) => {
+  unsubs.push(useAppStore.subscribe((state) => {
     document.documentElement.dataset.theme = state.theme
     document.documentElement.style.setProperty('--ui-scale', String(state.uiScale))
-  })
+  }))
 
   // Refresh git info (branch, remote) when window regains focus
   // and poll every 10s while focused (catches branch switches in Pine's bottom shell)

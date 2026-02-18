@@ -8,6 +8,7 @@ import { UUID_RE } from '../shared/constants'
 import { PtyManager } from './pty-manager'
 import { GitService } from './git-service'
 import { HooksManager } from './hooks-manager'
+import { GitHeadWatcher } from './git-head-watcher'
 import {
   safeProjectPath,
   claudeSessionDir,
@@ -19,6 +20,7 @@ import {
 const ptyManager = new PtyManager()
 const gitService = new GitService()
 const hooksManager = new HooksManager()
+let gitHeadWatcher: GitHeadWatcher | null = null
 const STATE_DIR = process.env.PINE_STATE_DIR || join(homedir(), '.pine')
 const PROJECTS_DIR = join(STATE_DIR, 'projects')
 const STATE_FILE = join(STATE_DIR, 'state.json')
@@ -32,7 +34,12 @@ export function getHooksManager(): HooksManager {
   return hooksManager
 }
 
-export function registerIpcHandlers(): void {
+export function getGitHeadWatcher(): GitHeadWatcher {
+  if (!gitHeadWatcher) throw new Error('GitHeadWatcher not initialized')
+  return gitHeadWatcher
+}
+
+export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): void {
   // ── PTY handlers ──
   // Allowlist: only 'claude' (agents) or no command (bottom shells) permitted.
   ipcMain.handle(IPC.PTY_CREATE, async (_e, workingDir: string, command?: string[], extraEnv?: Record<string, string>) => {
@@ -253,6 +260,12 @@ export function registerIpcHandlers(): void {
   // ── Pine hooks ──
   ipcMain.handle(IPC.PINE_ENSURE_HOOKS, async (_e, projectPath: string) => {
     await hooksManager.ensureHooksConfigured(projectPath)
+  })
+
+  // Git HEAD watcher — instant branch detection
+  gitHeadWatcher = new GitHeadWatcher(getMainWindow)
+  ipcMain.handle(IPC.PINE_WATCH_PROJECT, async (_e, projectPath: string | null) => {
+    await gitHeadWatcher!.watchProject(projectPath)
   })
 
   // Clear stale activity + notify markers for an agent (e.g. before resume after hard-stop)

@@ -2,7 +2,7 @@ import { app, BrowserWindow, Menu } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
 import { execSync } from 'child_process'
 import { join } from 'path'
-import { registerIpcHandlers, getPtyManager, getHooksManager } from './ipc'
+import { registerIpcHandlers, getPtyManager, getHooksManager, getGitHeadWatcher } from './ipc'
 import { StatusWatcher } from './status-watcher'
 import { IPC } from '../shared/ipc-channels'
 
@@ -143,7 +143,7 @@ app.whenReady().then(() => {
   const menu = Menu.buildFromTemplate(menuTemplate)
   Menu.setApplicationMenu(menu)
 
-  registerIpcHandlers()
+  registerIpcHandlers(() => mainWindow)
   createWindow()
 
   // Ensure hook scripts exist
@@ -156,6 +156,7 @@ app.whenReady().then(() => {
 
   app.on('before-quit', () => {
     statusWatcher.stop()
+    getGitHeadWatcher().stopAll()
     getPtyManager().destroyAll()
   })
 
