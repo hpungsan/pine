@@ -31,7 +31,7 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - **Deleting a worktree**: "Remove Workspace" dialog with an "Also delete worktree directory and session data from disk" checkbox (unchecked by default). When checked, tries `git worktree remove` without `--force` first. If the worktree has uncommitted changes, shows a second confirmation ("Uncommitted Changes — delete anyway?"); force-removes only after explicit user confirmation. Claude Code session files for agents in the workspace are deleted only after successful worktree removal. Local branch cleanup (`git branch -d`) is performed only when Pine created the branch (not when the user selected an existing branch).
 - **Stale worktree pruning**: `git worktree prune` runs on project open/hydration.
 - **Branch missing indicator**: If a worktree is in detached HEAD and its stored branch no longer exists in `refs/heads/`, an amber `!` appears in the sidebar.
-- **Git refresh**: Branch changes detected instantly via `fs.watch` on `.git/HEAD` (and `.git/worktrees/` recursively for worktree branches). Falls back to 10s polling while focused + refresh on window focus for edge cases where `fs.watch` misses events.
+- **Git refresh**: Branch changes detected instantly via `fs.watch` on the resolved HEAD file (supports both normal repos and worktree directories opened as projects). `.git/worktrees/` watched recursively with HEAD-only filename filtering. Falls back to 10s polling while focused + refresh on window focus for edge cases where `fs.watch` misses events.
 - Workspaces track and display the current git branch
 - Collapsible in the sidebar. Worktree workspaces show a `wt` badge.
 
@@ -310,8 +310,10 @@ Each read-only method: try/catch → return null/'' on failure. No error dialogs
 
 ### Git HEAD Watcher
 
-`GitHeadWatcher` provides instant branch detection by watching `.git/HEAD` (and `.git/worktrees/` recursively) via `fs.watch`. The 10s poll + window-focus refresh remain as fallback.
+`GitHeadWatcher` provides instant branch detection via `fs.watch`. The 10s poll + window-focus refresh remain as fallback.
 
+- `resolveHeadPath(projectPath)` determines what to watch: for normal repos (`.git` is a directory) it returns `.git/HEAD`; for worktree directories opened as projects (`.git` is a file with `gitdir:` line) it resolves the actual HEAD path in the linked gitdir. This lets `watchProject()` work regardless of how the user opened the project.
+- For normal repos, the watcher additionally watches `.git/worktrees/` recursively to catch branch changes in worktree workspaces. Events are filtered to `HEAD` filenames only — index, log, and other per-worktree file churn is ignored to avoid spurious refreshes.
 - Renderer tells the watcher which project to watch via `pine:watch-project` IPC (driven by a Zustand subscription on `projectPath` + `projectIsGit`).
 - On change, the watcher debounces (300ms) and sends a no-payload `pine:git-head-changed` event to the renderer, which calls `refreshProjectGit()`.
 - On `rename` events (inode replaced during rebase/stash), the watcher re-establishes itself after 500ms to avoid going permanently silent.

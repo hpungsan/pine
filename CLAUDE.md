@@ -21,7 +21,7 @@ src/
     git-service.ts       — Git operations (branch, remote, root, worktree CRUD)
     hooks-manager.ts     — CC hook script generation + project-local config
     status-watcher.ts    — Polls /tmp marker files for agent activity/notify
-    git-head-watcher.ts  — fs.watch on .git/HEAD for instant branch detection
+    git-head-watcher.ts  — fs.watch on HEAD files for instant branch detection (supports worktree-as-project)
   preload/
     index.ts             — contextBridge API (pty, state, git, project, app, menu, pine)
   renderer/
@@ -54,7 +54,7 @@ src/
         BottomPanel.tsx  — Utility shell panel (mini tab bar + terminals)
 e2e/                             — Playwright e2e tests (Electron)
   helpers/                       — launchPine(), temp git repos, store access, selectors
-  tests/                         — 3 spec files: project-lifecycle, worktree, ui-wiring
+  tests/                         — 4 spec files: project-lifecycle, worktree, ui-wiring, dialog-flows
 ```
 
 ## Tech Stack
@@ -109,6 +109,7 @@ Workspace
   ├── path: string              — project root (base) or worktree dir (worktree)
   ├── collapsed: boolean
   ├── branchMissing?: boolean   — worktree only: true when branch no longer exists
+  ├── branchIsNew?: boolean     — worktree only: true when Pine created the branch
   └── agents: Agent[]
 
 Agent
@@ -144,6 +145,6 @@ Agent
 
 **Worktree Support** — Implemented. Create worktree workspaces with isolated directories and branches (`git worktree add`). Branch picker UI (new or existing branch). Rejects duplicate branch names on creation; reuses existing registered worktrees. Workspace removal is non-destructive by default (opt-in disk deletion via checkbox). Dirty worktree warning before force-delete. Auto-prune stale worktrees on project open. Branch-missing indicators. Auto-refresh git info on window focus with 10s polling.
 
-**Instant Branch Detection** — Implemented. `GitHeadWatcher` watches `.git/HEAD` and `.git/worktrees/` (recursive) via `fs.watch` for instant branch updates. 300ms debounce, re-watch on rename events (rebase/stash), `{ persistent: false }`. Renderer subscribes to project path changes and keeps watcher in sync. 10s poll + window-focus refresh remain as fallback.
+**Instant Branch Detection** — Implemented. `GitHeadWatcher` uses `resolveHeadPath()` to watch the correct HEAD file via `fs.watch` — supports both normal repos (`.git/HEAD`) and worktree directories opened as projects (`.git` file with `gitdir:` pointer). For normal repos, also watches `.git/worktrees/` recursively with HEAD-only filename filtering to avoid spurious refreshes from index/log churn. 300ms debounce, re-watch on rename events (rebase/stash), `{ persistent: false }`. Renderer subscribes to project path changes and keeps watcher in sync. 10s poll + window-focus refresh remain as fallback.
 
 Read `docs/DESIGN.md` for full spec. Read `docs/BACKLOG.md` for deferred features.

@@ -1,5 +1,5 @@
 import { watch, stat, readFile } from 'fs/promises'
-import { resolve, join } from 'path'
+import { resolve, join, basename } from 'path'
 import type { BrowserWindow } from 'electron'
 import { IPC } from '../shared/ipc-channels'
 
@@ -44,6 +44,16 @@ export class GitHeadWatcher {
     if (!projectPath) return
     const gen = this.generation
 
+    // Resolve HEAD path — works for both normal repos (.git dir) and
+    // worktree directories opened as projects (.git file with gitdir:).
+    const headPath = await resolveHeadPath(projectPath)
+    if (!headPath) return
+    if (gen !== this.generation) return
+
+    // Watch the resolved HEAD file for branch changes
+    this.watchFile(headPath)
+
+    // For normal repos (.git is directory), also watch .git/worktrees/
     const dotGit = join(projectPath, '.git')
     try {
       const s = await stat(dotGit)
@@ -52,17 +62,13 @@ export class GitHeadWatcher {
       return
     }
 
-    if (gen !== this.generation) return
-
-    // Watch .git/HEAD for base workspace branch changes
-    this.watchFile(join(dotGit, 'HEAD'))
-
-    // Watch .git/worktrees/ recursively for worktree branch changes
     const worktreesDir = join(dotGit, 'worktrees')
     try {
-      await stat(worktreesDir)
+      const ws = await stat(worktreesDir)
       if (gen !== this.generation) return
-      this.watchDir(worktreesDir)
+      if (ws.isDirectory()) {
+        this.watchDir(worktreesDir)
+      }
     } catch {
       // No worktrees directory — that's fine
     }
@@ -101,6 +107,13 @@ export class GitHeadWatcher {
       try {
         const watcher = watch(target, opts)
         for await (const event of watcher) {
+          // For recursive directory watches, only react to HEAD file changes
+          // to avoid spurious refreshes from index/log updates in worktrees.
+          if (opts.recursive) {
+            if (!event.filename || basename(event.filename) !== 'HEAD') {
+              continue
+            }
+          }
           // fs.watch silently stops delivering events after a rename (inode replaced
           // during rebase/stash). Re-establish the watcher after a short delay.
           if (event.eventType === 'rename') {

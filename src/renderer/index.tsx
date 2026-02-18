@@ -43,13 +43,20 @@ async function main() {
   // Refresh git info (branch, remote) when window regains focus
   // and poll every 10s while focused (catches branch switches in Pine's bottom shell)
   let gitPoll: ReturnType<typeof setInterval> | null = null
-  window.addEventListener('focus', () => {
+  const onFocus = () => {
     useAppStore.getState().refreshProjectGit()
     if (!gitPoll) {
       gitPoll = setInterval(() => useAppStore.getState().refreshProjectGit(), 10_000)
     }
-  })
-  window.addEventListener('blur', () => {
+  }
+  const onBlur = () => {
+    if (gitPoll) { clearInterval(gitPoll); gitPoll = null }
+  }
+  window.addEventListener('focus', onFocus)
+  window.addEventListener('blur', onBlur)
+  unsubs.push(() => {
+    window.removeEventListener('focus', onFocus)
+    window.removeEventListener('blur', onBlur)
     if (gitPoll) { clearInterval(gitPoll); gitPoll = null }
   })
 
