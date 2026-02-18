@@ -13,3 +13,6 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: bunx tsc --noEmit
       - run: bun test
+      - run: node node_modules/electron/install.js
+      - run: bun run rebuild
+      - run: xvfb-run bun run test:e2e

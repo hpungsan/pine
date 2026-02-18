@@ -111,6 +111,10 @@ const api = {
     },
   },
 
+  _test: {
+    isTestMode: !!process.env.CI_TEST,
+  },
+
   pine: {
     onActivityUpdate: (callback: (activeAgentIds: string[]) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, ids: string[]) => callback(ids)

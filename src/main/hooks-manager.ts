@@ -2,11 +2,9 @@ import { mkdir, writeFile, readFile, chmod } from 'fs/promises'
 import { join } from 'path'
 import { homedir } from 'os'
 
-const HOOKS_DIR = join(homedir(), '.pine', 'hooks')
-
 const ACTIVITY_SCRIPT = `#!/bin/bash
 [ -z "$PINE_AGENT_ID" ] && exit 0
-DIR="/tmp/pine-activity"
+DIR="\${PINE_TMP_DIR:-/tmp}/pine-activity"
 mkdir -p "$DIR"
 touch "$DIR/$PINE_AGENT_ID"
 exit 0
@@ -14,8 +12,8 @@ exit 0
 
 const NOTIFY_SCRIPT = `#!/bin/bash
 [ -z "$PINE_AGENT_ID" ] && exit 0
-ACTIVITY_DIR="/tmp/pine-activity"
-NOTIFY_DIR="/tmp/pine-notify"
+ACTIVITY_DIR="\${PINE_TMP_DIR:-/tmp}/pine-activity"
+NOTIFY_DIR="\${PINE_TMP_DIR:-/tmp}/pine-notify"
 mkdir -p "$NOTIFY_DIR"
 # Atomic write: tmp + mv
 TMPFILE="$NOTIFY_DIR/.$PINE_AGENT_ID.tmp"
@@ -26,14 +24,13 @@ rm -f "$ACTIVITY_DIR/$PINE_AGENT_ID"
 exit 0
 `
 
-// Matches both old ~/... and new absolute paths during dedup/migration.
-const PINE_HOOKS_MARKER = '.pine/hooks/'
-
 export class HooksManager {
   async ensureScripts(): Promise<void> {
-    await mkdir(HOOKS_DIR, { recursive: true })
-    const activityPath = join(HOOKS_DIR, 'activity.sh')
-    const notifyPath = join(HOOKS_DIR, 'notify.sh')
+    const stateBase = process.env.PINE_STATE_DIR || join(homedir(), '.pine')
+    const hooksDir = join(stateBase, 'hooks')
+    await mkdir(hooksDir, { recursive: true })
+    const activityPath = join(hooksDir, 'activity.sh')
+    const notifyPath = join(hooksDir, 'notify.sh')
     await writeFile(activityPath, ACTIVITY_SCRIPT, 'utf-8')
     await writeFile(notifyPath, NOTIFY_SCRIPT, 'utf-8')
     await chmod(activityPath, 0o755)
@@ -68,8 +65,9 @@ export class HooksManager {
         : {}
     config.hooks = hooks
 
-    const activityCmd = join(homedir(), '.pine', 'hooks', 'activity.sh')
-    const notifyCmd = join(homedir(), '.pine', 'hooks', 'notify.sh')
+    const stateBase = process.env.PINE_STATE_DIR || join(homedir(), '.pine')
+    const activityCmd = join(stateBase, 'hooks', 'activity.sh')
+    const notifyCmd = join(stateBase, 'hooks', 'notify.sh')
 
     const pineActivity = {
       hooks: [{ type: 'command', command: activityCmd }],
@@ -78,11 +76,14 @@ export class HooksManager {
       hooks: [{ type: 'command', command: notifyCmd }],
     }
 
-    const isPineHook = (hook: unknown): boolean =>
-      typeof hook === 'object' &&
-      hook !== null &&
-      typeof (hook as Record<string, unknown>).command === 'string' &&
-      ((hook as Record<string, unknown>).command as string).includes(PINE_HOOKS_MARKER)
+    const pineCommands = new Set([activityCmd, notifyCmd])
+    const isPineHook = (hook: unknown): boolean => {
+      if (typeof hook !== 'object' || hook === null) return false
+      const cmd = (hook as Record<string, unknown>).command
+      if (typeof cmd !== 'string') return false
+      // Match exact current commands, or legacy ~/.pine/hooks/ paths from older installs
+      return pineCommands.has(cmd) || /[/\\]\.pine[/\\]hooks[/\\](activity|notify)\.sh$/.test(cmd)
+    }
 
     const mergeEvent = (event: string, entry: typeof pineActivity) => {
       const existing = Array.isArray(hooks[event]) ? hooks[event] : []

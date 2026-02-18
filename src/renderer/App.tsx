@@ -45,7 +45,7 @@ export function App() {
                 {settingsOpen && <SettingsPanel />}
 
                 {!settingsOpen && !hasActiveTerminal && (
-                  <div className={styles.welcome}>
+                  <div className={styles.welcome} data-testid="welcome-message">
                     {!activeProjectId && (
                       <>
                         <div className={styles.welcomeTitle}>pine</div>

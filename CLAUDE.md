@@ -51,6 +51,9 @@ src/
         TerminalPanel.tsx — xterm.js + PTY bridge (shared by agents + shells)
       BottomPanel/
         BottomPanel.tsx  — Utility shell panel (mini tab bar + terminals)
+e2e/                             — Playwright e2e tests (Electron)
+  helpers/                       — launchPine(), temp git repos, store access, selectors
+  tests/                         — 3 spec files: project-lifecycle, worktree, ui-wiring
 ```
 
 ## Tech Stack
@@ -62,6 +65,7 @@ src/
 - **Zustand** — State management
 - **Allotment** — Split pane layout
 - **JSON** — `~/.pine/state.json` (global) + `~/.pine/projects/<id>.json` (per-project)
+- **Playwright** — E2E testing via `_electron` (launches real Electron app)
 - **macOS first** — Cross-platform possible later via Electron
 
 ## Dev Commands
@@ -71,6 +75,7 @@ bun install && bun run rebuild   # First-time setup
 bun run dev                      # Run in development
 bun run build                    # Production build check
 bun test                         # Run unit tests
+bun run test:e2e                 # Build + run Playwright e2e tests
 ```
 
 ## Key Concepts

@@ -11,6 +11,7 @@
     "rebuild": "bunx electron-rebuild",
     "dist": "electron-vite build && electron-builder --mac --arm64",
     "test": "bun test",
+    "test:e2e": "bun run build && bunx playwright test --config=e2e/playwright.config.ts",
     "ok": "bunx tsc --noEmit && bun test && bun run build",
     "postinstall": "bunx electron-rebuild"
   },
@@ -26,6 +27,7 @@
     "zustand": "^5.0.11"
   },
   "devDependencies": {
+    "@playwright/test": "^1.58.2",
     "@types/bun": "^1.3.9",
     "@types/react": "^19.2.13",
     "@types/react-dom": "^19.2.3",

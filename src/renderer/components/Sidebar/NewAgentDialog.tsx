@@ -146,7 +146,7 @@ export function NewAgentDialog({ defaultName, workspacePath, existingSessionIds,
   return (
     <div className={styles.overlay} onClick={onCancel}>
       <div className={`${styles.dialogWrapper} ${previewId ? styles.dialogWrapperExpanded : ''}`} onClick={(e) => e.stopPropagation()}>
-        <div className={styles.dialog}>
+        <div className={styles.dialog} data-testid="new-agent-dialog">
           <div className={styles.title}>New Agent</div>
 
           <div className={styles.modeTabs}>
@@ -170,6 +170,7 @@ export function NewAgentDialog({ defaultName, workspacePath, existingSessionIds,
             value={name}
             onChange={(e) => setName(e.target.value)}
             autoFocus={mode === 'create'}
+            data-testid="agent-name-input"
           />
 
           {mode === 'import' && (
@@ -243,12 +244,13 @@ export function NewAgentDialog({ defaultName, workspacePath, existingSessionIds,
           )}
 
           <div className={styles.actions}>
-            <button className={styles.cancelBtn} onClick={onCancel}>Cancel</button>
+            <button className={styles.cancelBtn} onClick={onCancel} data-testid="cancel-btn">Cancel</button>
             {mode === 'create' ? (
               <button
                 className={styles.confirmBtn}
                 onClick={() => { const t = name.trim(); if (t) onConfirm(t) }}
                 disabled={!name.trim()}
+                data-testid="agent-create-btn"
               >
                 Create
               </button>

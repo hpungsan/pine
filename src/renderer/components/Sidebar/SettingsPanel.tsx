@@ -22,6 +22,7 @@ export function SettingsPanel() {
               className={`${styles.toggle} ${theme === 'light' ? styles.on : ''}`}
               onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
               title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+              data-testid="theme-toggle"
             >
               <span className={styles.thumb} />
             </button>
@@ -36,7 +37,7 @@ export function SettingsPanel() {
               >
                 -
               </button>
-              <span className={styles.stepperValue}>{fontSize}</span>
+              <span className={styles.stepperValue} data-testid="font-size-value">{fontSize}</span>
               <button
                 className={styles.stepperButton}
                 onClick={() => setFontSize(fontSize + 1)}

@@ -34,6 +34,8 @@ Not an IDE — the control plane that sits alongside your IDE.
 bun install && bun run rebuild   # First-time setup
 bun run dev                      # Run in development
 bun run build                    # Production build check
+bun test                         # Unit tests
+bun run test:e2e                 # E2E tests (Playwright + Electron)
 ```
 
 Requires [Bun](https://bun.sh/) and [Claude Code](https://docs.anthropic.com/en/docs/claude-code) installed.

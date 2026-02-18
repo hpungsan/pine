@@ -37,6 +37,7 @@ export function TabBar() {
             key={agent.id}
             className={`${styles.tab} ${isActive ? styles.active : ''}`}
             onClick={() => setActiveAgent(agent.id)}
+            data-testid="agent-tab"
           >
             <span className={`${styles.statusDot} ${dotClass}`} />
             <span className={styles.tabTitle}>{agent.name}</span>

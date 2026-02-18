@@ -1,0 +1,5 @@
+[test]
+# Prevent `bun test` (default discovery from repo root) from picking up Playwright
+# Electron specs under `e2e/`, which must be run via `bun run test:e2e`.
+root = "src"
+

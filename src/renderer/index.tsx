@@ -33,6 +33,10 @@ async function main() {
       <App />
     </StrictMode>
   )
+
+  if (window.api?._test?.isTestMode) {
+    ;(window as any).__store = useAppStore
+  }
 }
 
 main()

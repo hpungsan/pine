@@ -539,7 +539,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         await window.api.git.removeWorktree(state.projectPath, ws.path, branchToClean)
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
-        if (msg === 'WORKTREE_DIRTY') {
+        if (msg.includes('WORKTREE_DIRTY')) {
           get().showConfirmDialog({
             title: 'Uncommitted Changes',
             message: `Workspace "${ws.name}" has uncommitted changes that will be lost. Delete anyway?`,
