@@ -49,4 +49,8 @@ export const IPC = {
   PINE_AGENT_NOTIFY: 'pine:agent-notify',
   PINE_ENSURE_HOOKS: 'pine:ensure-hooks',
   PINE_CLEAR_ACTIVITY: 'pine:clear-activity',
+
+  // Git HEAD watching
+  PINE_GIT_HEAD_CHANGED: 'pine:git-head-changed',
+  PINE_WATCH_PROJECT: 'pine:watch-project',
 } as const
