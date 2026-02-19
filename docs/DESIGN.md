@@ -313,7 +313,7 @@ Each read-only method: try/catch → return null/'' on failure. No error dialogs
 `GitHeadWatcher` provides instant branch detection via `fs.watch`. The 10s poll + window-focus refresh remain as fallback.
 
 - `resolveHeadPath(projectPath)` determines what to watch: for normal repos (`.git` is a directory) it returns `.git/HEAD`; for worktree directories opened as projects (`.git` is a file with `gitdir:` line) it resolves the actual HEAD path in the linked gitdir. This lets `watchProject()` work regardless of how the user opened the project.
-- For normal repos, the watcher additionally watches `.git/worktrees/` recursively to catch branch changes in worktree workspaces. Events are filtered to `HEAD` filenames only — index, log, and other per-worktree file churn is ignored to avoid spurious refreshes.
+- The watcher additionally watches `.git/worktrees/` recursively to catch branch changes in worktree workspaces. For normal repos this is `<projectPath>/.git/worktrees/`; for worktree-as-project, the common `.git` directory is resolved from the `gitdir:` pointer (walk up two levels from the linked gitdir). Events are filtered to `HEAD` filenames only — index, log, and other per-worktree file churn is ignored to avoid spurious refreshes.
 - Renderer tells the watcher which project to watch via `pine:watch-project` IPC (driven by a Zustand subscription on `projectPath` + `projectIsGit`).
 - On change, the watcher debounces (300ms) and sends a no-payload `pine:git-head-changed` event to the renderer, which calls `refreshProjectGit()`.
 - On `rename` events (inode replaced during rebase/stash), the watcher re-establishes itself after 500ms to avoid going permanently silent.

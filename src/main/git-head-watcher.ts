@@ -53,16 +53,39 @@ export class GitHeadWatcher {
     // Watch the resolved HEAD file for branch changes
     this.watchFile(headPath)
 
-    // For normal repos (.git is directory), also watch .git/worktrees/
+    // Also watch .git/worktrees/ for worktree workspace branch changes.
+    // For normal repos, that's <projectPath>/.git/worktrees/.
+    // For worktree-as-project, resolve the common git dir from the gitdir pointer
+    // (e.g. gitdir: /repo/.git/worktrees/foo → common dir is /repo/.git).
     const dotGit = join(projectPath, '.git')
+    let gitDir: string | null = null
     try {
       const s = await stat(dotGit)
-      if (!s.isDirectory()) return
+      if (s.isDirectory()) {
+        gitDir = dotGit
+      } else if (s.isFile()) {
+        const content = await readFile(dotGit, 'utf-8')
+        const match = content.match(/^gitdir:\s*(.+)$/m)
+        if (match) {
+          const resolved = resolve(projectPath, match[1].trim())
+          // Find the common git dir. Worktree gitdirs have a commondir file
+          // (e.g. "../.."); --separate-git-dir gitdirs ARE the common dir.
+          try {
+            const commondir = await readFile(join(resolved, 'commondir'), 'utf-8')
+            gitDir = resolve(resolved, commondir.trim())
+          } catch {
+            gitDir = resolved
+          }
+        }
+      }
     } catch {
-      return
+      // Not a git dir — nothing more to watch
     }
 
-    const worktreesDir = join(dotGit, 'worktrees')
+    if (!gitDir) return
+    if (gen !== this.generation) return
+
+    const worktreesDir = join(gitDir, 'worktrees')
     try {
       const ws = await stat(worktreesDir)
       if (gen !== this.generation) return
