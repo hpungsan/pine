@@ -169,8 +169,36 @@ export class GitService {
     return 'main'
   }
 
+  /** Local-only variant — skips `git remote set-head --auto` (no network). Safe for hot paths. */
+  async getDefaultBranchLocal(repoPath: string): Promise<string> {
+    const ref = await git(['symbolic-ref', 'refs/remotes/origin/HEAD'], repoPath).catch(() => '')
+    if (ref) return ref.replace('refs/remotes/', '')
+    for (const candidate of ['origin/main', 'origin/master']) {
+      const exists = await git(['rev-parse', '--verify', `refs/remotes/${candidate}`], repoPath).then(() => true, () => false)
+      if (exists) return candidate
+    }
+    const local = await git(['rev-parse', '--abbrev-ref', 'HEAD'], repoPath).catch(() => '')
+    if (local && local !== 'HEAD') return local
+    for (const candidate of ['main', 'master']) {
+      const exists = await git(['rev-parse', '--verify', `refs/heads/${candidate}`], repoPath).then(() => true, () => false)
+      if (exists) return candidate
+    }
+    return 'main'
+  }
+
   async branchExists(repoPath: string, branch: string): Promise<boolean> {
     return git(['rev-parse', '--verify', `refs/heads/${branch}`], repoPath).then(() => true, () => false)
+  }
+
+  async getMergedBranches(repoPath: string): Promise<string[]> {
+    const defaultBranch = await this.getDefaultBranchLocal(repoPath)
+    const defaultLocal = defaultBranch.replace(/^origin\//, '')
+    const out = await git(['branch', '--merged', defaultBranch, '--format=%(refname:short)'], repoPath)
+    return out.split('\n').filter(b => b && b !== defaultLocal)
+  }
+
+  async deleteBranch(repoPath: string, branch: string): Promise<void> {
+    await git(['branch', '-d', branch], repoPath).catch(() => {})
   }
 
   async pruneWorktrees(repoPath: string): Promise<void> {

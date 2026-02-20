@@ -130,6 +130,14 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
     return gitService.pruneWorktrees(repoPath)
   })
 
+  ipcMain.handle(IPC.GIT_GET_MERGED_BRANCHES, async (_e, repoPath: string) => {
+    return gitService.getMergedBranches(repoPath)
+  })
+
+  ipcMain.handle(IPC.GIT_DELETE_BRANCH, async (_e, repoPath: string, branch: string) => {
+    return gitService.deleteBranch(repoPath, branch)
+  })
+
   // ── Per-project persistence ──
   ipcMain.handle(IPC.PROJECT_SAVE, async (_e, id: string, data: unknown) => {
     const file = safeProjectPath(PROJECTS_DIR, id)
@@ -266,6 +274,15 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
   gitHeadWatcher = new GitHeadWatcher(getMainWindow)
   ipcMain.handle(IPC.PINE_WATCH_PROJECT, async (_e, projectPath: string | null) => {
     await gitHeadWatcher!.watchProject(projectPath)
+  })
+
+  ipcMain.handle(IPC.PINE_PATH_EXISTS, async (_e, path: string) => {
+    try {
+      await access(path)
+      return true
+    } catch {
+      return false
+    }
   })
 
   // Clear stale activity + notify markers for an agent (e.g. before resume after hard-stop)

@@ -16,6 +16,8 @@ export interface Workspace {
   agents: Agent[]
   branchMissing?: boolean  // worktree only: true when branch no longer exists
   branchIsNew?: boolean    // worktree only: true if Pine created the branch (vs selecting existing)
+  pathMissing?: boolean    // worktree only: directory no longer exists on disk
+  branchMerged?: boolean   // worktree only: branch has been merged into default branch
 }
 
 export interface Agent {

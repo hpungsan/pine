@@ -110,6 +110,8 @@ Workspace
   ├── collapsed: boolean
   ├── branchMissing?: boolean   — worktree only: true when branch no longer exists
   ├── branchIsNew?: boolean     — worktree only: true when Pine created the branch
+  ├── pathMissing?: boolean     — worktree only: directory no longer exists on disk (runtime only)
+  ├── branchMerged?: boolean    — worktree only: branch merged into default branch (runtime only)
   └── agents: Agent[]
 
 Agent
@@ -146,5 +148,7 @@ Agent
 **Worktree Support** — Implemented. Create worktree workspaces with isolated directories and branches (`git worktree add`). Branch picker UI (new or existing branch). Rejects duplicate branch names on creation; reuses existing registered worktrees. Workspace removal is non-destructive by default (opt-in disk deletion via checkbox). Dirty worktree warning before force-delete. Auto-prune stale worktrees on project open. Branch-missing indicators. Auto-refresh git info on window focus with 10s polling.
 
 **Instant Branch Detection** — Implemented. `GitHeadWatcher` uses `resolveHeadPath()` to watch the correct HEAD file via `fs.watch` — supports both normal repos (`.git/HEAD`) and worktree directories opened as projects (`.git` file with `gitdir:` pointer). Also watches `.git/worktrees/` recursively with HEAD-only filename filtering to avoid spurious refreshes from index/log churn. For worktree-as-project, resolves the common `.git` dir from the `gitdir:` pointer so sibling worktree workspaces also get instant updates. 300ms debounce, re-watch on rename events (rebase/stash), `{ persistent: false }`. Renderer subscribes to project path changes and keeps watcher in sync. 10s poll + window-focus refresh remain as fallback.
+
+**Worktree Health Detection** — Implemented. Detects two health issues during `refreshProjectGit` (10s poll + window focus + startup): (1) `pathMissing` — worktree directory deleted externally, shown as strikethrough + red name, agents dimmed/disabled, new agent button hidden, clicking agents shows "Remove Workspace" dialog; (2) `branchMerged` — branch merged into default branch, shown as green "merged" badge, purely informational (no blocking). `removeWorkspace` skips `git worktree remove` when `pathMissing` to avoid errors. Both flags are runtime-only (excluded from persistence).
 
 Read `docs/DESIGN.md` for full spec. Read `docs/BACKLOG.md` for deferred features.

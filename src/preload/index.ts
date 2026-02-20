@@ -56,6 +56,10 @@ const api = {
       ipcRenderer.invoke(IPC.GIT_REMOVE_WORKTREE, repoPath, worktreePath, branch, force) as Promise<void>,
     pruneWorktrees: (repoPath: string) =>
       ipcRenderer.invoke(IPC.GIT_PRUNE_WORKTREES, repoPath) as Promise<void>,
+    getMergedBranches: (repoPath: string) =>
+      ipcRenderer.invoke(IPC.GIT_GET_MERGED_BRANCHES, repoPath) as Promise<string[]>,
+    deleteBranch: (repoPath: string, branch: string) =>
+      ipcRenderer.invoke(IPC.GIT_DELETE_BRANCH, repoPath, branch) as Promise<void>,
   },
 
   project: {
@@ -130,6 +134,8 @@ const api = {
       ipcRenderer.invoke(IPC.PINE_ENSURE_HOOKS, projectPath),
     clearActivity: (agentId: string) =>
       ipcRenderer.invoke(IPC.PINE_CLEAR_ACTIVITY, agentId),
+    pathExists: (path: string) =>
+      ipcRenderer.invoke(IPC.PINE_PATH_EXISTS, path) as Promise<boolean>,
     onGitHeadChanged: (callback: () => void) => {
       const listener = () => callback()
       ipcRenderer.on(IPC.PINE_GIT_HEAD_CHANGED, listener)

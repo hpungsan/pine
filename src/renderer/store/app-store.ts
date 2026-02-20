@@ -46,6 +46,7 @@ function getProjectSlice(): ProjectPersistedState | null {
       branch: ws.branch,
       path: ws.path,
       collapsed: ws.collapsed,
+      branchIsNew: ws.branchIsNew,
       agents: ws.agents.map((a) => ({
         id: a.id,
         name: a.name,
@@ -385,6 +386,12 @@ export const useAppStore = create<AppState>((set, get) => ({
     const isGit = await window.api.git.isRepo(state.projectPath)
     const remote = isGit ? await window.api.git.getRemote(state.projectPath) : null
 
+    // Fetch merged branches once for all worktree workspaces (skip if none)
+    const hasWorktrees = isGit && state.workspaces.some((ws) => ws.type === 'worktree')
+    const mergedBranches = hasWorktrees
+      ? new Set(await window.api.git.getMergedBranches(state.projectPath).catch(() => [] as string[]))
+      : new Set<string>()
+
     // Update branches on all workspaces
     const workspaces = await Promise.all(
       state.workspaces.map(async (ws) => {
@@ -393,11 +400,22 @@ export const useAppStore = create<AppState>((set, get) => ({
           return { ...ws, branch }
         }
         if (ws.type === 'worktree') {
+          // Check path existence first — if missing, skip all git ops on that path
+          const pathExists = await window.api.pine.pathExists(ws.path)
+          if (!pathExists) {
+            return { ...ws, pathMissing: true, branchMissing: false, branchMerged: false }
+          }
+
           const rawBranch = await window.api.git.getBranch(ws.path).catch(() => '')
           const currentBranch = rawBranch === 'HEAD' ? '' : rawBranch
+          const effectiveBranch = currentBranch || (ws.branch && ws.branch !== 'HEAD' ? ws.branch : '')
+
+          // Check if branch has been merged into default
+          const branchMerged = effectiveBranch ? mergedBranches.has(effectiveBranch) : false
+
           // If we're on a branch, trust it (and avoid incorrectly flagging an old stored branch).
           if (currentBranch) {
-            return { ...ws, branch: currentBranch, branchMissing: false }
+            return { ...ws, branch: currentBranch, branchMissing: false, pathMissing: false, branchMerged }
           }
           // Detached HEAD: check if the stored branch ref still exists (handles branch deletion).
           // Treat "HEAD" as "detached/unknown" rather than a branch name.
@@ -409,6 +427,8 @@ export const useAppStore = create<AppState>((set, get) => ({
             ...ws,
             branch: storedBranch || rawBranch,
             branchMissing,
+            pathMissing: false,
+            branchMerged,
           }
         }
         return ws
@@ -417,7 +437,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     // Merge fresh workspace state with updated data
     const freshWorkspaces = get().workspaces
-    const updateMap = new Map(workspaces.map((ws) => [ws.id, { branch: ws.branch, branchMissing: ws.branchMissing }]))
+    const updateMap = new Map(workspaces.map((ws) => [ws.id, { branch: ws.branch, branchMissing: ws.branchMissing, pathMissing: ws.pathMissing, branchMerged: ws.branchMerged }]))
     const merged = freshWorkspaces.map((ws) => {
       const update = updateMap.get(ws.id)
       return update !== undefined ? { ...ws, ...update } : ws
@@ -535,6 +555,18 @@ export const useAppStore = create<AppState>((set, get) => ({
       // Only clean up the branch if Pine created it (not an existing user branch)
       const branchToClean = ws.branchIsNew ? (ws.branch || undefined) : undefined
 
+      // If the directory is already gone, skip git worktree remove (it would fail)
+      // but still prune the stale entry and clean up the branch ref.
+      if (ws.pathMissing) {
+        await window.api.git.pruneWorktrees(state.projectPath).catch(() => {})
+        if (branchToClean) {
+          await window.api.git.deleteBranch(state.projectPath, branchToClean).catch(() => {})
+        }
+        deleteSessions()
+        doRemoveFromState()
+        return
+      }
+
       try {
         await window.api.git.removeWorktree(state.projectPath, ws.path, branchToClean)
       } catch (err) {
@@ -604,6 +636,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     const state = get()
     const ws = state.workspaces.find((w) => w.id === workspaceId)
     if (!ws) return
+
+    if (ws.pathMissing) {
+      get().showConfirmDialog({
+        title: 'Directory Missing',
+        message: `The workspace directory no longer exists on disk:\n${ws.path}\n\nRemove this workspace to clean up.`,
+        confirmLabel: 'Remove Workspace',
+        destructive: true,
+        onConfirm: () => { get().removeWorkspace(workspaceId, true); get().dismissConfirmDialog() },
+      })
+      return
+    }
 
     const sessionId = crypto.randomUUID()
     const agentId = crypto.randomUUID()
@@ -702,6 +745,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     const state = get()
     const found = findAgent(state.workspaces, agentId)
     if (!found || found.agent.status === 'alive') return
+
+    if (found.workspace.pathMissing) {
+      get().showConfirmDialog({
+        title: 'Directory Missing',
+        message: `The workspace directory no longer exists on disk:\n${found.workspace.path}\n\nRemove this workspace to clean up.`,
+        confirmLabel: 'Remove Workspace',
+        destructive: true,
+        onConfirm: () => { get().removeWorkspace(found.workspace.id, true); get().dismissConfirmDialog() },
+      })
+      return
+    }
 
     // In-flight guard
     if (spawningAgents.has(agentId)) return
@@ -974,6 +1028,9 @@ export const useAppStore = create<AppState>((set, get) => ({
           workspaces,
           activeAgentId: null,
         })
+
+        // Trigger health detection (pathMissing, branchMerged) on startup
+        get().refreshProjectGit().catch(() => {})
         return
       }
     }
