@@ -242,12 +242,15 @@ export function Sidebar() {
                 />
               ) : (
                 <span
-                  className={styles.workspaceName}
-                  title={workspace.branch ? `${workspace.name} (${workspace.branch})` : workspace.name}
+                  className={`${styles.workspaceName} ${workspace.pathMissing ? styles.pathMissingName : ''}`}
+                  title={workspace.pathMissing ? `Directory missing: ${workspace.path}` : workspace.branch ? `${workspace.name} (${workspace.branch})` : workspace.name}
                   onDoubleClick={(e) => { e.stopPropagation(); setEditingId(workspace.id) }}
                 >
                   {workspace.name}
                 </span>
+              )}
+              {workspace.branchMerged && !workspace.pathMissing && (
+                <span className={styles.branchMergedBadge} title="Branch has been merged into the default branch">merged</span>
               )}
               {workspace.branchMissing && (
                 <span className={styles.branchMissing} title="Branch no longer exists">!</span>
@@ -264,11 +267,14 @@ export function Sidebar() {
             {expandedBranchId === workspace.id && workspace.branch && (
               <div className={styles.branchRow}>
                 <span className={styles.branchName}>{workspace.branch}</span>
+                {workspace.branchMerged && !workspace.pathMissing && (
+                  <> <span className={styles.branchMergedBadge}>merged</span></>
+                )}
               </div>
             )}
 
             {!workspace.collapsed && (
-              <div className={styles.agentList}>
+              <div className={`${styles.agentList} ${workspace.pathMissing ? styles.pathMissingAgentList : ''}`}>
                 {workspace.agents.map((agent) => {
                   const isActive = !settingsOpen && agent.id === activeAgentId
                   const dotClass = agent.status === 'dead'
@@ -325,14 +331,16 @@ export function Sidebar() {
                   )
                 })}
 
-                <button
-                  className={styles.addBtn}
-                  onClick={() => setNewAgentWorkspaceId(workspace.id)}
-                  data-testid="new-agent-btn"
-                >
-                  <span className={styles.addIcon}>+</span>
-                  New agent
-                </button>
+                {!workspace.pathMissing && (
+                  <button
+                    className={styles.addBtn}
+                    onClick={() => setNewAgentWorkspaceId(workspace.id)}
+                    data-testid="new-agent-btn"
+                  >
+                    <span className={styles.addIcon}>+</span>
+                    New agent
+                  </button>
+                )}
               </div>
             )}
           </div>

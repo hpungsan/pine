@@ -42,4 +42,4 @@ Requires [Bun](https://bun.sh/) and [Claude Code](https://docs.anthropic.com/en/
 
 ## Status
 
-Worktree support implemented — create worktree workspaces with isolated directories and branches, branch picker, non-destructive removal by default (opt-in disk deletion), dirty worktree warnings, stale worktree pruning, branch-missing indicators, auto-refresh git info.
+Worktree support implemented — create worktree workspaces with isolated directories and branches, branch picker, non-destructive removal by default (opt-in disk deletion), dirty worktree warnings, stale worktree pruning, branch-missing indicators, auto-refresh git info. Worktree health detection: missing directories shown as strikethrough/red, merged branches shown with green badge.

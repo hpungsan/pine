@@ -23,6 +23,8 @@ export const IPC = {
   GIT_CREATE_WORKTREE: 'git:create-worktree',
   GIT_REMOVE_WORKTREE: 'git:remove-worktree',
   GIT_PRUNE_WORKTREES: 'git:prune-worktrees',
+  GIT_GET_MERGED_BRANCHES: 'git:get-merged-branches',
+  GIT_DELETE_BRANCH: 'git:delete-branch',
 
   // Per-project persistence
   PROJECT_SAVE: 'project:save',
@@ -49,6 +51,7 @@ export const IPC = {
   PINE_AGENT_NOTIFY: 'pine:agent-notify',
   PINE_ENSURE_HOOKS: 'pine:ensure-hooks',
   PINE_CLEAR_ACTIVITY: 'pine:clear-activity',
+  PINE_PATH_EXISTS: 'pine:path-exists',
 
   // Git HEAD watching
   PINE_GIT_HEAD_CHANGED: 'pine:git-head-changed',

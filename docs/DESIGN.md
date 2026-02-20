@@ -28,9 +28,12 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - **Base** workspaces use the project's root path as their working directory. Branch floats with git (reflects whatever branch is checked out).
 - **Worktree** workspaces get their own directory on disk via `git worktree add`, placed as `{parentDir}/{repoName}-ws-{sanitizedName}`. Branch is locked to the worktree's branch. Agents in a worktree get separate Claude Code session namespaces automatically (because `workspace.path` differs).
 - **Creating a worktree**: User picks "Worktree" type in New Workspace dialog, then chooses "New" (create a new branch off default) or "Existing" (checkout an existing branch via dropdown). "New" rejects if a branch with that name already exists locally (`BRANCH_ALREADY_EXISTS`). The existing-branch dropdown lists local branches plus remote-tracking branches (remote prefix stripped, e.g. `origin/foo` → `foo`); if the selected branch exists only on a remote, Pine creates a local tracking branch before running `git worktree add`. If the worktree directory already exists as a registered git worktree (e.g., previously removed from Pine but kept on disk), it's reused. `.env` files are copied from the repo root to the worktree. Dialog shows "Creating..." loading state during the async operation.
-- **Deleting a worktree**: "Remove Workspace" dialog with an "Also delete worktree directory and session data from disk" checkbox (unchecked by default). When checked, tries `git worktree remove` without `--force` first. If the worktree has uncommitted changes, shows a second confirmation ("Uncommitted Changes — delete anyway?"); force-removes only after explicit user confirmation. Claude Code session files for agents in the workspace are deleted only after successful worktree removal. Local branch cleanup (`git branch -d`) is performed only when Pine created the branch (not when the user selected an existing branch).
+- **Deleting a worktree**: "Remove Workspace" dialog with an "Also delete worktree directory and session data from disk" checkbox (unchecked by default). When checked, tries `git worktree remove` without `--force` first. If the worktree has uncommitted changes, shows a second confirmation ("Uncommitted Changes — delete anyway?"); force-removes only after explicit user confirmation. Claude Code session files for agents in the workspace are deleted only after successful worktree removal. Local branch cleanup (`git branch -d`) is performed only when Pine created the branch (not when the user selected an existing branch). When `pathMissing` is true (directory already deleted externally), `git worktree remove` is skipped entirely — sessions are deleted and state is cleaned up directly.
 - **Stale worktree pruning**: `git worktree prune` runs on project open/hydration.
 - **Branch missing indicator**: If a worktree is in detached HEAD and its stored branch no longer exists in `refs/heads/`, an amber `!` appears in the sidebar.
+- **Worktree health detection**: Two additional health checks run during `refreshProjectGit` (10s poll + window focus + startup hydration):
+  - **Path missing** (`pathMissing`): Checks if the worktree directory exists on disk via `fs.access`. When missing: workspace name shown in strikethrough + red, agent list dimmed/disabled, "New agent" button hidden, clicking an agent shows a dialog offering to remove the workspace. `removeWorkspace` with "delete from disk" skips `git worktree remove` (directory already gone).
+  - **Branch merged** (`branchMerged`): Compares workspace branch against `git branch --merged <default>`. When merged: green "merged" badge shown in workspace header and expanded branch row. Purely informational — no blocking. Both flags are runtime-only (excluded from persistence via `getProjectSlice()`).
 - **Git refresh**: Branch changes detected instantly via `fs.watch` on the resolved HEAD file (supports both normal repos and worktree directories opened as projects). `.git/worktrees/` watched recursively with HEAD-only filename filtering. Falls back to 10s polling while focused + refresh on window focus for edge cases where `fs.watch` misses events.
 - Workspaces track and display the current git branch
 - Collapsible in the sidebar. Worktree workspaces show a `wt` badge.
@@ -97,7 +100,7 @@ Agents are organized into **Workspaces** within a project. Workspaces replace th
 - **Tab bar:** Active agent tabs with close buttons, settings tab. Drag region for window movement.
 - **Main area:** Terminal for the selected agent (vertical Allotment split with bottom panel).
 - **Bottom panel:** Utility shell terminals, hidden by default.
-- **Visual indicators:** Status dots synced between sidebar and tab bar — solid green (active agent), cyan + spinning ring (running), amber + pulsing ring (needs attention / just finished), grey (idle), hidden (dead). Running and needs-attention use the same ring geometry (inset -2px, 1.5px border); running rotates, needs-attention pulses. "Needs attention" persists until the user activates that agent. Clickable git branch icon on workspaces (expands to show branch name). `WT` badge on worktree workspaces. Overflow menu (⋮) per agent.
+- **Visual indicators:** Status dots synced between sidebar and tab bar — solid green (active agent), cyan + spinning ring (running), amber + pulsing ring (needs attention / just finished), grey (idle), hidden (dead). Running and needs-attention use the same ring geometry (inset -2px, 1.5px border); running rotates, needs-attention pulses. "Needs attention" persists until the user activates that agent. Clickable git branch icon on workspaces (expands to show branch name). `WT` badge on worktree workspaces. Overflow menu (⋮) per agent. Worktree health: strikethrough + red name when directory missing (agents dimmed, new agent button hidden), green "merged" badge when branch merged into default.
 
 ### Data Model
 
@@ -126,6 +129,8 @@ Workspace
   ├── collapsed: boolean
   ├── branchMissing?: boolean   — worktree only: true when branch no longer exists
   ├── branchIsNew?: boolean     — worktree only: true when Pine created the branch (vs selecting existing)
+  ├── pathMissing?: boolean     — worktree only: directory no longer exists on disk (runtime only)
+  ├── branchMerged?: boolean    — worktree only: branch merged into default branch (runtime only)
   └── agents: Agent[]
 
 Agent
@@ -238,6 +243,8 @@ Git channels:
   git:create-worktree   invoke    Create worktree directory (returns path)
   git:remove-worktree   invoke    Remove worktree directory + optional branch cleanup
   git:prune-worktrees   invoke    Prune stale worktree refs
+  git:get-merged-branches invoke  List branches merged into the default branch
+  git:delete-branch       invoke  Delete a local branch (-d, safe/no-force)
 
 Project channels:
   project:save        invoke    Async save project to ~/.pine/projects/<id>.json
@@ -264,6 +271,7 @@ Pine status channels:
   pine:agent-notify     event   Agent finished a turn (main → renderer)
   pine:ensure-hooks     invoke  Write CC hook config for a project path
   pine:clear-activity   invoke  Remove stale activity + notify markers for an agent
+  pine:path-exists      invoke  Check if a path exists on disk (fs.access)
 
 Git HEAD watching channels:
   pine:git-head-changed event   .git/HEAD changed (main → renderer, no payload)
@@ -277,7 +285,7 @@ Git HEAD watching channels:
 - **Atomic writes**: main process writes to `.tmp`, renames to final path
 - **Global persisted slice** contains: project list, active project ID, theme, font size, UI scale
 - **Project persisted slice** strips runtime fields (`ptyId`, `attached`, `activity`) and writes all agents as `status: "dead"`
-- **Hydration**: on startup, kills any PTYs remaining in the main process map (HMR cleanup), loads global state, then loads active project if one exists, marks all agents dead, clears `activeAgentId`
+- **Hydration**: on startup, kills any PTYs remaining in the main process map (HMR cleanup), loads global state, then loads active project if one exists, marks all agents dead, clears `activeAgentId`, then triggers `refreshProjectGit()` to populate health flags (`pathMissing`, `branchMerged`)
 - **Theme**, **font size**, and **UI scale** are global; bottom shells are not persisted
 - **UI scale** is applied via a `--ui-scale` CSS custom property on `:root`. The `--text-*` design tokens use `calc(Npx * var(--ui-scale))`. The CSS var is set from a Zustand subscriber in `index.tsx` (same pattern as theme).
 
@@ -293,6 +301,7 @@ Service in main process. Shells out to `git` via `execFile`:
 - `getBranches(repoPath)` — lists local + remote branches (runs `git fetch --prune` first)
 - `getDefaultBranch(repoPath)` — auto-detects main/master via `origin/HEAD`
 - `branchExists(repoPath, branch)` — checks `refs/heads/<branch>`
+- `getMergedBranches(repoPath)` — `git branch --merged <default>`, returns local branch names merged into the default branch
 
 **Worktree operations:**
 - `createWorktree(repoPath, name, branch, newBranch)` — creates worktree directory, copies `.env` files, returns path. Reuses existing registered worktrees (validates branch matches; throws if mismatch). Rejects new branches that already exist locally. For existing branches that only exist on a remote, creates a local tracking branch before `git worktree add`.
@@ -382,7 +391,7 @@ Pine | Edit | View | Terminal | Window
 
 ### Unit Tests
 
-Unit tests run via `bun test`. Tests live in `__tests__/` directories next to their source modules: session-utils (path encoding, JSONL parsing), git-service integration (worktree CRUD, `getBranches` parsing, `branchExists`), hooks-manager (config merge, dedup, edge cases), and store actions (clamping, rename, collapse, import/remove/detach agent fallback). The CI workflow runs `tsc --noEmit` and `bun test` on every push and PR. `@types/bun` provides type declarations for `bun:test`.
+Unit tests run via `bun test`. Tests live in `__tests__/` directories next to their source modules: session-utils (path encoding, JSONL parsing), git-service integration (worktree CRUD, `getBranches` parsing, `branchExists`, `getMergedBranches`), hooks-manager (config merge, dedup, edge cases), and store actions (clamping, rename, collapse, import/remove/detach agent fallback). The CI workflow runs `tsc --noEmit` and `bun test` on every push and PR. `@types/bun` provides type declarations for `bun:test`.
 
 **Test discovery:** `bunfig.toml` sets `root = "src"` to prevent `bun test` from picking up Playwright E2E specs under `e2e/`. Unit tests must live under `src/` (e.g., `src/main/__tests__/`). Test files placed outside `src/` will be silently skipped.
 

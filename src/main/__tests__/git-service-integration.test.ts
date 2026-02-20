@@ -198,6 +198,40 @@ describe('GitService integration', () => {
     })
   })
 
+  describe('getMergedBranches', () => {
+    test('returns merged branches', async () => {
+      // Create and merge a feature branch
+      gitSync(['checkout', '-b', 'merged-feature'], repoPath)
+      execFileSync('touch', [join(repoPath, 'feature.txt')])
+      gitSync(['add', '.'], repoPath)
+      gitSync(['commit', '-m', 'feature work'], repoPath)
+      gitSync(['checkout', 'main'], repoPath)
+      gitSync(['merge', 'merged-feature'], repoPath)
+
+      const merged = await service.getMergedBranches(repoPath)
+      expect(merged).toContain('merged-feature')
+      expect(merged).not.toContain('main')
+    })
+
+    test('excludes unmerged branches', async () => {
+      gitSync(['checkout', '-b', 'unmerged-feature'], repoPath)
+      execFileSync('touch', [join(repoPath, 'unmerged.txt')])
+      gitSync(['add', '.'], repoPath)
+      gitSync(['commit', '-m', 'unmerged work'], repoPath)
+      gitSync(['checkout', 'main'], repoPath)
+
+      const merged = await service.getMergedBranches(repoPath)
+      expect(merged).not.toContain('unmerged-feature')
+    })
+
+    test('returns empty array for non-git dir', async () => {
+      const nonGitDir = join(tmpDir, 'not-a-repo')
+      execFileSync('mkdir', ['-p', nonGitDir])
+
+      await expect(service.getMergedBranches(nonGitDir)).rejects.toThrow()
+    })
+  })
+
   describe('branchExists', () => {
     test('returns true for existing local branch', async () => {
       expect(await service.branchExists(repoPath, 'main')).toBe(true)

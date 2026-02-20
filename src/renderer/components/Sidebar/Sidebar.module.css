@@ -232,6 +232,29 @@
   font-weight: var(--weight-medium);
 }
 
+/* Path missing — workspace directory deleted */
+.pathMissingName {
+  text-decoration: line-through;
+  color: var(--accent-red);
+}
+.pathMissingAgentList {
+  opacity: 0.4;
+}
+
+/* Branch merged — informational badge */
+.branchMergedBadge {
+  font-size: calc(9px * var(--ui-scale));
+  color: var(--accent-green);
+  background: var(--accent-green-dim);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-1);
+  line-height: 1.4;
+  flex-shrink: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-weight: var(--weight-medium);
+}
+
 /* Branch missing indicator */
 .branchMissing {
   font-size: calc(10px * var(--ui-scale));
