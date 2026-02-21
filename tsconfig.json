@@ -14,7 +14,8 @@
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "baseUrl": ".",
     "paths": {
-      "@shared/*": ["src/shared/*"]
+      "@shared/*": ["src/shared/*"],
+      "@finn/*": ["src/finn/*"]
     }
   },
   "include": ["src/**/*"],

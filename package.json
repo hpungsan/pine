@@ -12,7 +12,8 @@
     "dist": "electron-vite build && electron-builder --mac --arm64",
     "test": "bun test",
     "test:e2e": "bun run build && bunx playwright test --config=e2e/playwright.config.ts",
-    "ok": "bunx tsc --noEmit && bun test && bun run build",
+    "check:finn-boundary": "! grep -rn --include='*.ts' -E 'from [\"'\\'']((\\.\\./)+((main|renderer|preload)/)|@shared)' src/finn/ | grep -v node_modules",
+    "ok": "bun run check:finn-boundary && bunx tsc --noEmit && bun test && bun run build",
     "postinstall": "bunx electron-rebuild"
   },
   "dependencies": {
@@ -24,6 +25,8 @@
     "node-pty": "^1.1.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
+    "ulid": "^2.3.0",
+    "zod": "^4.3.6",
     "zustand": "^5.0.11"
   },
   "devDependencies": {
