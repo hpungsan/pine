@@ -242,6 +242,8 @@ First-class abstraction for testable, replayable orchestration. Workflows define
 - Persist `StepRecord` at RUNNING and terminal states
 - Check idempotency via `step_instance_id` before running
 
+**Known limitation — no batch-level cancellation:** When a step in a parallel batch fails, sibling steps continue running until their own timeout. There is no shared `AbortController` across the batch. Correctness is unaffected (failure is captured at batch boundary), but sibling steps may waste time/compute. Adding batch-level cooperative cancellation is deferred — requires threading a batch signal through the per-attempt `AbortController` without breaking the step cancellation contract.
+
 **Why first-class:** Unit test orchestration without running models. Mock `step.run()`, verify engine handles deps/retries/timeouts correctly.
 
 ### Step Execution Protocol
