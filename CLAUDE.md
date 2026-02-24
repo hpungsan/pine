@@ -52,9 +52,17 @@ src/
         TerminalPanel.tsx — xterm.js + PTY bridge (shared by agents + shells)
       BottomPanel/
         BottomPanel.tsx  — Utility shell panel (mini tab bar + terminals)
+  finn/
+    artifacts/               — SQLite artifact store (types, store interface, sqlite impl, normalize, errors)
+    engine/                  — Step execution harness (executor, run-writer, event-fold, idempotency, batch, semaphore)
+    schemas/                 — Zod schemas (run-record, step-result, explorer-finding, dlq-entry)
+    policies/                — TTL constants + storeArtifact wrapper
+    renderers/               — Text renderers (data → markdown for LLM consumption)
 e2e/                             — Playwright e2e tests (Electron)
   helpers/                       — launchPine(), temp git repos, store access, selectors
   tests/                         — 4 spec files: project-lifecycle, worktree, ui-wiring, dialog-flows
+docs/finn/                       — Finn design docs (FINN.md, artifacts.md)
+dev/finn/                        — Finn dev docs, gitignored (integration.md, BACKLOG.md, artifact-backlog.md)
 ```
 
 ## Tech Stack
@@ -67,6 +75,8 @@ e2e/                             — Playwright e2e tests (Electron)
 - **Allotment** — Split pane layout
 - **JSON** — `~/.pine/state.json` (global) + `~/.pine/projects/<id>.json` (per-project)
 - **Playwright** — E2E testing via `_electron` (launches real Electron app)
+- **bun:sqlite** — SQLite for Finn artifact store
+- **Zod** — Schema validation for Finn structured outputs
 - **macOS first** — Cross-platform possible later via Electron
 
 ## Dev Commands
@@ -77,6 +87,8 @@ bun run dev                      # Run in development
 bun run build                    # Production build check
 bun test                         # Run unit tests
 bun run test:e2e                 # Build + run Playwright e2e tests
+bun run check:finn-boundary      # Verify src/finn/ has no Pine imports
+bun run ok                       # All checks: finn-boundary + typecheck + test + build
 ```
 
 ## Key Concepts
@@ -85,6 +97,52 @@ bun run test:e2e                 # Build + run Playwright e2e tests
 - **Workspace** — A collapsible folder of agents within a project. Has a type: `base` (shares project root, branch floats with git) or `worktree` (own directory via `git worktree add`, branch locked). Tracks current git branch.
 - **Agent** — A named terminal session running Claude Code. Has a session ID (`--session-id` for new, `--resume` for existing). CWD defaults to workspace path.
 - **Bottom Shell** — An ephemeral utility shell (not Claude Code). Not persisted. Opens in project directory.
+
+## Finn — Orchestration Engine
+
+`src/finn/` contains the deterministic orchestration engine (moved from standalone `finn/` repo). Pine provides the UI/control center; Finn provides the execution engine for automated workflows. Subagents execute via Agent SDK `query()` as headless CC subprocesses — not PTY, not MCP.
+
+**Path alias:** `@finn/*` maps to `src/finn/*` (tsconfig + electron-vite). Finn code runs in the main process only.
+
+**Key concepts:**
+- **Artifacts** — Finn's internal durable state. Typed JSON with TTL, versioning, optimistic locking. Stored in SQLite via `SqliteArtifactStore`.
+- **Steps** — First-class units of work with deps, timeout, retries. Engine handles topo-sort, parallel batches, crash recovery.
+- **RunRecord** — Single source of truth for workflow execution. Tracks steps, events, status. Event-sourced (events are truth, status derived).
+- **DLQ** — Dead letter queue for failed/blocked runs. Stores failure state for later resumption.
+- **Workflows** — `plan` (fan-out explorers → fan-in → stitch), `feat` (design → impl → verify loops), `fix` (grouping + parallel/sequential). Not yet implemented.
+
+**Core principle — Data is Truth, Text is View:**
+```
+data (typed JSON) → source of truth, code operates on this (sort, filter, dedupe)
+text (markdown)   → derived view for LLM consumption via compose()
+```
+
+**Terminology:**
+
+| Term | Meaning |
+|------|---------|
+| **Artifact** | Structured state for code. Has `kind`, `data`, optional `text`. Stored in SQLite. |
+| **Workspace** | Artifact namespace with TTL default (`plan/`, `feat/`, `runs/`, `dlq/`). |
+| **run_id** | Scopes artifacts to a single workflow execution. |
+| **kind** | Artifact type (`explorer-finding`, `verifier-output`, `run-record`, `dlq-entry`). |
+| **Step** | Unit of work in a workflow. Has deps, timeout, retries, `run()` function. |
+| **StepRecord** | Per-step execution trace with append-only event log. |
+
+**Finn guidelines:**
+- Finn state is separate from Pine state (SQLite vs JSON files). No shared models.
+- Subagents are SDK `query()` calls, not Pine PTY agents. Different execution path, different lifecycle.
+- Artifacts store owns storage semantics. Finn owns meaning (schemas, policies, renderers).
+- `src/finn/artifacts/` must not import from `workflows/`, `schemas/`, `policies/`, or `renderers/`.
+- **Import boundary enforced:** `src/finn/` must not import from `main/`, `renderer/`, `preload/`, or `@shared`. Checked by `bun run check:finn-boundary` (runs in `ok`).
+
+**Design docs (shipped):** `docs/finn/` — FINN.md (architecture), artifacts.md (store spec).
+
+**Design docs (dev, gitignored):** `dev/finn/` — integration.md (Pine ↔ Finn bridge + Agent SDK), BACKLOG.md (future features), artifact-backlog.md (deferred storage features).
+
+**External refs:**
+- [Agent SDK - TypeScript](https://platform.claude.com/docs/en/agent-sdk/typescript.md) — API reference (`query()`, `Options`, message types)
+- [Agent SDK - Subagents](https://platform.claude.com/docs/en/agent-sdk/subagents.md) — Subagent patterns (programmatic definition, tool restrictions, resuming)
+- [MCP TypeScript SDK](https://modelcontextprotocol.io/docs/tools/typescript-sdk) — MCP server implementation (deferred, not needed for v1)
 
 ## Data Model
 
@@ -123,6 +181,19 @@ Agent
   ├── attached: boolean          — runtime only, defaults true (tab visible vs background)
   ├── activity: 'running' | 'idle' | null — runtime only, driven by CC hooks
   ├── createdAt, lastActiveAt: number
+
+Finn State (SQLite via ArtifactStore — separate from Pine UI state)
+  ├── Artifact                   — typed JSON + rendered text, TTL, optimistic locking
+  │     ├── id (ULID), workspace, name, kind
+  │     ├── data (JSON), text (markdown for LLMs)
+  │     ├── run_id, phase, role, tags
+  │     └── version, ttl_seconds, expires_at
+  ├── RunRecord (artifact, workspace: "runs")
+  │     ├── run_id, owner_id, status (RUNNING/OK/BLOCKED/FAILED)
+  │     ├── workflow (plan/feat/fix), args, repo_hash, config
+  │     └── steps: StepRecord[] — append-only event log per step
+  └── DlqEntry (artifact, workspace: "dlq")
+        └── workflow, failed_step, last_error, partial_results
 ```
 
 ## Design Decisions
@@ -140,15 +211,5 @@ Agent
 - Project switcher in sidebar header. Opening a directory auto-detects git root.
 - Agent status tracked via CC hooks (activity.sh / notify.sh) + `/tmp` marker files polled by `StatusWatcher`. Hook config written to the agent's CWD (not project root) so worktree agents get their own `.claude/settings.local.json`. `PINE_AGENT_ID` injected into agent PTY env.
 - Sidebar and tab bar status dots are synced and indicate agent state, with the currently active agent shown as solid green: running = cyan with spinning ring, needs attention = amber with pulsing ring, idle = grey static, dead = no dot. Running and needs-attention share the same ring geometry (inset -2px, 1.5px border) — running rotates, needs-attention pulses. "Needs attention" is set when an agent finishes a task (notify event) and persists until the user activates that agent.
-
-## Current Phase
-
-**Agent Status Monitoring** — Implemented. Real-time agent activity tracking via Claude Code hooks. `HooksManager` writes hook scripts to `~/.pine/hooks/` and configures `settings.local.json` per agent CWD. `StatusWatcher` polls `/tmp/pine-activity/` and `/tmp/pine-notify/` at 500ms. Status dots synced between sidebar and tab bar: active agent = solid green, running = cyan + spinning ring, needs attention = amber + pulsing ring (persists until activated), idle = grey, dead = hidden. Hooks use absolute paths and `exit 0` for robustness.
-
-**Worktree Support** — Implemented. Create worktree workspaces with isolated directories and branches (`git worktree add`). Branch picker UI (new or existing branch). Rejects duplicate branch names on creation; reuses existing registered worktrees. Workspace removal is non-destructive by default (opt-in disk deletion via checkbox). Dirty worktree warning before force-delete. Auto-prune stale worktrees on project open. Branch-missing indicators. Auto-refresh git info on window focus with 10s polling.
-
-**Instant Branch Detection** — Implemented. `GitHeadWatcher` uses `resolveHeadPath()` to watch the correct HEAD file via `fs.watch` — supports both normal repos (`.git/HEAD`) and worktree directories opened as projects (`.git` file with `gitdir:` pointer). Also watches `.git/worktrees/` recursively with HEAD-only filename filtering to avoid spurious refreshes from index/log churn. For worktree-as-project, resolves the common `.git` dir from the `gitdir:` pointer so sibling worktree workspaces also get instant updates. 300ms debounce, re-watch on rename events (rebase/stash), `{ persistent: false }`. Renderer subscribes to project path changes and keeps watcher in sync. 10s poll + window-focus refresh remain as fallback.
-
-**Worktree Health Detection** — Implemented. Detects two health issues during `refreshProjectGit` (10s poll + window focus + startup): (1) `pathMissing` — worktree directory deleted externally, shown as strikethrough + red name, agents dimmed/disabled, new agent button hidden, clicking agents shows "Remove Workspace" dialog; (2) `branchMerged` — branch merged into default branch, shown as green "merged" badge, purely informational (no blocking). `removeWorkspace` skips `git worktree remove` when `pathMissing` to avoid errors. Both flags are runtime-only (excluded from persistence).
 
 Read `docs/DESIGN.md` for full spec. Read `docs/BACKLOG.md` for deferred features.
