@@ -485,9 +485,14 @@ async function runStep(
       }
 
       result = timeoutResult.value;
-    } catch {
+    } catch (e) {
       // Signal cooperative cancellation on error
       controller.abort();
+
+      const errorMsg = e instanceof Error ? e.message : String(e);
+      console.warn(
+        `Step ${step.id} threw (attempt ${retry_count + 1}/${step.maxRetries + 1}): ${errorMsg}`,
+      );
 
       // step.run() threw - treat as transient error
       // Note: Steps should return { status: "FAILED", error: "TOOL_ERROR_PERMANENT" }

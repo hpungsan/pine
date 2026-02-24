@@ -13,16 +13,14 @@ export default defineConfig({
   preload: {
     resolve: {
       alias: {
-        '@shared': resolve(__dirname, 'src/shared'),
-        '@finn': resolve(__dirname, 'src/finn')
+        '@shared': resolve(__dirname, 'src/shared')
       }
     }
   },
   renderer: {
     resolve: {
       alias: {
-        '@shared': resolve(__dirname, 'src/shared'),
-        '@finn': resolve(__dirname, 'src/finn')
+        '@shared': resolve(__dirname, 'src/shared')
       }
     }
   }

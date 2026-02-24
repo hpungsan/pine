@@ -10,6 +10,7 @@ import type {
   ComposeResult,
   DeleteOpts,
   FetchOpts,
+  InternalStoreOpts,
   ListOpts,
   ListResult,
   StoreOpts,
@@ -346,7 +347,7 @@ export class SqliteArtifactStore implements ArtifactStore {
   }
 
   async store(opts: StoreOpts): Promise<Artifact> {
-    const dataJson = JSON.stringify(opts.data);
+    const dataJson = (opts as InternalStoreOpts)._dataJson ?? JSON.stringify(opts.data);
     if (dataJson.length > MAX_DATA_CHARS) {
       throw new ArtifactError(
         "DATA_TOO_LARGE",

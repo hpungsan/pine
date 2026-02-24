@@ -393,27 +393,15 @@ export class RunWriter {
       );
     }
 
+    // Single write: status change + final TTL in one persist
+    const finalTtl = getRunRecordTtl(status);
     await this.enqueueWrite((record) => {
       record.status = status;
       record.updated_at = now_ts;
       if (last_error) {
         record.last_error = last_error as RunRecord["last_error"];
       }
-    });
-
-    // Update TTL based on final status
-    const finalTtl = getRunRecordTtl(status);
-    const artifact = await this.store.store({
-      workspace: "runs",
-      name: this.run_id,
-      kind: "run-record",
-      // biome-ignore lint/style/noNonNullAssertion: runRecord is set after init()
-      data: this.runRecord!,
-      ttl_seconds: finalTtl,
-      expected_version: this.currentVersion,
-      mode: "replace",
-    });
-    this.currentVersion = artifact.version;
+    }, finalTtl);
 
     // Align step-result TTLs to match run TTL
     // Only needed for OK runs (downgrade from 30d to 7d)
@@ -488,22 +476,29 @@ export class RunWriter {
   /**
    * Enqueue a write operation to be serialized.
    * Uses optimistic locking with single retry on VERSION_MISMATCH.
+   *
+   * The queue chain (`this.writeQueue`) always resolves — errors are caught
+   * to prevent a rejected promise from poisoning subsequent writes. The caller
+   * awaits the original `op` promise to get the real error.
    */
   private async enqueueWrite(
     mutate: (record: RunRecord) => void,
+    ttlOverride?: number,
   ): Promise<void> {
-    this.writeQueue = this.writeQueue.then(async () => {
-      await this.persistWithRetry(mutate);
+    const op = this.writeQueue.then(async () => {
+      await this.persistWithRetry(mutate, ttlOverride);
     });
-
-    await this.writeQueue;
+    this.writeQueue = op.catch(() => {}); // Keep chain alive for subsequent writes
+    await op; // Caller gets the real error
   }
 
   /**
    * Persist RunRecord with single retry on VERSION_MISMATCH.
+   * @param ttlOverride - If provided, overrides the conservative TTL for this write.
    */
   private async persistWithRetry(
     mutate: (record: RunRecord) => void,
+    ttlOverride?: number,
   ): Promise<void> {
     if (!this.runRecord) {
       throw new Error("RunWriter not initialized");
@@ -520,7 +515,7 @@ export class RunWriter {
           name: this.run_id,
           kind: "run-record",
           data: next,
-          ttl_seconds: getRunRecordTtl("FAILED"), // Conservative until finalized
+          ttl_seconds: ttlOverride ?? getRunRecordTtl("FAILED"), // Conservative until finalized
           expected_version: this.currentVersion,
           mode: "replace",
         });

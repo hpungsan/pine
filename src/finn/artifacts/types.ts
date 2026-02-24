@@ -53,6 +53,15 @@ export type StoreOpts = {
 };
 
 /**
+ * Internal extension of StoreOpts used by storeArtifact() → SqliteArtifactStore.
+ * Carries pre-serialized JSON to avoid double-serializing in the store layer.
+ * NOT exported from the barrel (artifacts/index.ts) — only for internal use.
+ */
+export type InternalStoreOpts = StoreOpts & {
+  _dataJson?: string;
+};
+
+/**
  * Options for fetching a single artifact.
  * Address by id OR (workspace + name) - not both.
  */

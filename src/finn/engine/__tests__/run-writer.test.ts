@@ -397,6 +397,43 @@ describe("RunWriter", () => {
       expect(result.status).toBe("FAILED");
       expect(result.last_error).toBe("TIMEOUT");
     });
+
+    test("finalize persists status and TTL in a single write", async () => {
+      const writer = new RunWriter({
+        store,
+        run_id: "test-run",
+        owner_id: "owner-1",
+        workflow: "plan",
+        args: {},
+        repo_hash: "abc123",
+        config: defaultConfig,
+      });
+      await writer.init();
+
+      // Count store calls with expected_version (RunRecord writes via optimistic lock)
+      const originalStoreMethod = store.store.bind(store);
+      let optimisticWriteCount = 0;
+      store.store = async (opts) => {
+        if (opts.expected_version !== undefined) {
+          optimisticWriteCount++;
+        }
+        return originalStoreMethod(opts);
+      };
+
+      await writer.finalize("OK");
+
+      store.store = originalStoreMethod;
+
+      // Should be exactly 1 optimistic write (not 2)
+      expect(optimisticWriteCount).toBe(1);
+
+      // Verify the artifact has the correct final TTL (7 days for OK)
+      const artifact = await store.fetch({
+        workspace: "runs",
+        name: "test-run",
+      });
+      expect(artifact?.ttl_seconds).toBe(7 * 24 * 3600);
+    });
   });
 
   describe("VERSION_MISMATCH handling", () => {
@@ -613,6 +650,91 @@ describe("RunWriter", () => {
       // All step_seqs should be unique
       const seqs = record?.steps.map((s) => s.step_seq) ?? [];
       expect(new Set(seqs).size).toBe(5);
+    });
+
+    test("write queue survives a failed write (no poisoning)", async () => {
+      const writer = new RunWriter({
+        store,
+        run_id: "test-run",
+        owner_id: "owner-1",
+        workflow: "plan",
+        args: {},
+        repo_hash: "abc123",
+        config: defaultConfig,
+      });
+      await writer.init();
+
+      // Make the first write fail by causing a persistent VERSION_MISMATCH
+      const originalStoreMethod = store.store.bind(store);
+      let interceptCount = 0;
+      store.store = async (opts) => {
+        interceptCount++;
+        if (interceptCount <= 2 && opts.expected_version !== undefined) {
+          // Fail both attempts (initial + retry) for the first enqueueWrite
+          const { ArtifactError } = await import("../../artifacts/index");
+          throw new ArtifactError("VERSION_MISMATCH", "Simulated conflict");
+        }
+        return originalStoreMethod(opts);
+      };
+
+      const step1 = createMockStep({ id: "step-1" });
+      const step2 = createMockStep({ id: "step-2" });
+
+      // First write should fail
+      await expect(
+        writer.recordStepStarted(step1, "instance-1", "digest-1"),
+      ).rejects.toThrow();
+
+      // Restore store so second write can succeed
+      store.store = originalStoreMethod;
+
+      // Second write must still execute (queue not poisoned)
+      await writer.recordStepStarted(step2, "instance-2", "digest-2");
+
+      const record = writer.getRunRecord();
+      // step-1 was never applied (write failed), step-2 should exist
+      expect(record?.steps.some((s) => s.step_id === "step-2")).toBe(true);
+    });
+
+    test("write queue survives a failed concurrent write (no poisoning)", async () => {
+      const writer = new RunWriter({
+        store,
+        run_id: "test-run",
+        owner_id: "owner-1",
+        workflow: "plan",
+        args: {},
+        repo_hash: "abc123",
+        config: defaultConfig,
+      });
+      await writer.init();
+
+      // Intercept: fail first 2 optimistic-lock calls (initial + retry for write A),
+      // allow everything after (write B). Queue serializes A before B.
+      const originalStoreMethod = store.store.bind(store);
+      let interceptCount = 0;
+      store.store = async (opts) => {
+        interceptCount++;
+        if (interceptCount <= 2 && opts.expected_version !== undefined) {
+          const { ArtifactError } = await import("../../artifacts/index");
+          throw new ArtifactError("VERSION_MISMATCH", "Simulated conflict");
+        }
+        return originalStoreMethod(opts);
+      };
+
+      const step1 = createMockStep({ id: "step-1" });
+      const step2 = createMockStep({ id: "step-2" });
+
+      // Fire both writes concurrently — A will fail, B must still complete
+      const promiseA = writer.recordStepStarted(step1, "instance-1", "digest-1");
+      const promiseB = writer.recordStepStarted(step2, "instance-2", "digest-2");
+
+      await expect(promiseA).rejects.toThrow();
+      await promiseB; // Must not reject — queue not poisoned
+
+      store.store = originalStoreMethod;
+
+      const record = writer.getRunRecord();
+      expect(record?.steps.some((s) => s.step_id === "step-2")).toBe(true);
     });
   });
 

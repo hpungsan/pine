@@ -3,6 +3,7 @@ import {
   type ArtifactStore,
   type StoreOpts,
 } from "../artifacts/index";
+import type { InternalStoreOpts } from "../artifacts/types";
 
 /** TTL constants in seconds */
 export const TTL = {
@@ -82,7 +83,8 @@ export async function storeArtifact(
   return store.store({
     ...opts,
     ttl_seconds: ttl,
-  });
+    _dataJson: dataJson, // Avoid re-serializing in store.store()
+  } as InternalStoreOpts);
 }
 
 /**

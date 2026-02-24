@@ -1550,6 +1550,78 @@ describe("execute - AbortSignal cooperative cancellation", () => {
   });
 });
 
+describe("execute - thrown exception logging", () => {
+  let store: SqliteArtifactStore;
+
+  beforeEach(() => {
+    store = new SqliteArtifactStore({ dbPath: ":memory:" });
+  });
+
+  afterEach(() => {
+    store.close();
+  });
+
+  test("logs error message when step.run() throws", async () => {
+    const warnSpy = spyOn(console, "warn");
+
+    const step = createMockStep({
+      id: "throw-step",
+      maxRetries: 0,
+      run: async () => {
+        throw new Error("SDK connection refused");
+      },
+    });
+
+    const ctx = createMockContext(store);
+    const result = await execute({
+      steps: [step],
+      ctx,
+      backoff: FAST_BACKOFF,
+      owner_id: "test-owner",
+      workflow: "plan",
+      args: {},
+    });
+
+    expect(result.status).toBe("FAILED");
+    expect(result.step_results[0].error_code).toBe("TOOL_ERROR_TRANSIENT");
+    // Verify the error message was logged
+    const calls = warnSpy.mock.calls.map((args) =>
+      args.map(String).join(" "),
+    );
+    expect(calls.some((m) => m.includes("SDK connection refused"))).toBe(true);
+    expect(calls.some((m) => m.includes("throw-step"))).toBe(true);
+    warnSpy.mockRestore();
+  });
+
+  test("logs non-Error thrown values", async () => {
+    const warnSpy = spyOn(console, "warn");
+
+    const step = createMockStep({
+      id: "throw-string-step",
+      maxRetries: 0,
+      run: async () => {
+        throw "raw string error";
+      },
+    });
+
+    const ctx = createMockContext(store);
+    await execute({
+      steps: [step],
+      ctx,
+      backoff: FAST_BACKOFF,
+      owner_id: "test-owner",
+      workflow: "plan",
+      args: {},
+    });
+
+    const calls = warnSpy.mock.calls.map((args) =>
+      args.map(String).join(" "),
+    );
+    expect(calls.some((m) => m.includes("raw string error"))).toBe(true);
+    warnSpy.mockRestore();
+  });
+});
+
 describe("execute - crash recovery hardening", () => {
   let store: SqliteArtifactStore;
 
