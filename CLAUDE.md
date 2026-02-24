@@ -27,31 +27,11 @@ src/
   renderer/
     index.html           — HTML entry with CSP
     index.tsx            — React entry + hydration
-    env.d.ts             — Type declarations
     App.tsx              — Allotment layout (sidebar + main + bottom panel)
-    App.module.css
-    styles/
-      design-tokens.css  — Color/spacing tokens
-      global.css         — Resets, scrollbar, Allotment overrides
-    hooks/
-      useShortcuts.ts    — Menu event listeners (Cmd+J toggle, new terminal)
-    store/
-      types.ts           — Project, Workspace, Agent, AppState
-      app-store.ts       — Zustand store + persistence + project/workspace actions
-    components/
-      Sidebar/
-        Sidebar.tsx      — Project selector + Workspaces > Agents navigation
-        AgentMenu.tsx    — Agent overflow menu (⋮): stop, remove, copy session ID
-        SettingsPanel.tsx — Theme toggle
-        ConfirmDialog.tsx — Delete confirmation modal
-        NewAgentDialog.tsx — Agent name input
-        NewWorkspaceDialog.tsx — Workspace name + type + branch picker (worktree)
-      TabBar/
-        TabBar.tsx       — Agent tabs + settings tab + close buttons
-      Terminal/
-        TerminalPanel.tsx — xterm.js + PTY bridge (shared by agents + shells)
-      BottomPanel/
-        BottomPanel.tsx  — Utility shell panel (mini tab bar + terminals)
+    styles/              — design-tokens.css, global.css
+    hooks/               — useShortcuts.ts (menu event listeners)
+    store/               — Zustand store, types, persistence
+    components/          — Sidebar/, TabBar/, Terminal/, BottomPanel/
   finn/
     artifacts/               — SQLite artifact store (types, store interface, sqlite impl, normalize, errors)
     engine/                  — Step execution harness (executor, run-writer, event-fold, idempotency, batch, semaphore)
@@ -201,15 +181,12 @@ Finn State (SQLite via ArtifactStore — separate from Pine UI state)
 - Pine is Claude Code first. Session ID capture (`--session-id` for new, `--resume` for existing) is core.
 - Pine is not an IDE. No editor, no file tree, no LSP.
 - Local-first. No accounts, no cloud, no telemetry.
-- Each agent is a separate PTY + xterm.js instance.
-- All terminals stay in the DOM (`visibility:hidden`), only active one is visible. Preserves dimensions and scrollback. Detached agents also stay mounted to keep receiving PTY output.
-- Bottom panel stays mounted when hidden (Allotment `visible` prop) to preserve shell scrollback.
+- Each agent is a separate PTY + xterm.js instance. All terminals stay mounted in DOM (hidden when inactive).
 - Agents marked dead on startup. Click to resume. Orphan PTYs killed on hydration.
-- Bottom shells register `onExit` listeners for auto-cleanup on natural exit.
 - Per-project storage: global state in `state.json`, project data in `projects/<id>.json`.
 - Git awareness via `GitService` — shells out to `git` via `execFile`. Handles branch listing, worktree CRUD, and branch cleanup. Non-git directories allowed (degraded mode).
 - Project switcher in sidebar header. Opening a directory auto-detects git root.
 - Agent status tracked via CC hooks (activity.sh / notify.sh) + `/tmp` marker files polled by `StatusWatcher`. Hook config written to the agent's CWD (not project root) so worktree agents get their own `.claude/settings.local.json`. `PINE_AGENT_ID` injected into agent PTY env.
-- Sidebar and tab bar status dots are synced and indicate agent state, with the currently active agent shown as solid green: running = cyan with spinning ring, needs attention = amber with pulsing ring, idle = grey static, dead = no dot. Running and needs-attention share the same ring geometry (inset -2px, 1.5px border) — running rotates, needs-attention pulses. "Needs attention" is set when an agent finishes a task (notify event) and persists until the user activates that agent.
+- Status dots synced between sidebar and tab bar: running (cyan/spinning), needs attention (amber/pulsing), idle (grey), dead (hidden). Details in DESIGN.md.
 
 Read `docs/DESIGN.md` for full spec. Read `docs/BACKLOG.md` for deferred features.

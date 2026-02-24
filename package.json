@@ -12,7 +12,7 @@
     "dist": "electron-vite build && electron-builder --mac --arm64",
     "test": "bun test",
     "test:e2e": "bun run build && bunx playwright test --config=e2e/playwright.config.ts",
-    "check:finn-boundary": "! grep -rn --include='*.ts' -E 'from [\"'\\'']((\\.\\./)+((main|renderer|preload)/)|@shared)' src/finn/ | grep -v node_modules",
+    "check:finn-boundary": "! grep -rn --include='*.ts' -E 'from [\"'\\'']((\\.\\./)+((main|renderer|preload)/)|@shared)' src/finn/ | grep -v node_modules && ! grep -rn --include='*.ts' --include='*.tsx' '@finn/' src/renderer/ src/preload/ | grep -v node_modules",
     "ok": "bun run check:finn-boundary && bunx tsc --noEmit && bun test && bun run build",
     "postinstall": "bunx electron-rebuild"
   },

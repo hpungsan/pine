@@ -489,7 +489,8 @@ async function runStep(
       // Signal cooperative cancellation on error
       controller.abort();
 
-      const errorMsg = e instanceof Error ? e.message : String(e);
+      const rawMsg = e instanceof Error ? e.message : String(e);
+      const errorMsg = rawMsg.length > 200 ? rawMsg.slice(0, 200) + "…" : rawMsg;
       console.warn(
         `Step ${step.id} threw (attempt ${retry_count + 1}/${step.maxRetries + 1}): ${errorMsg}`,
       );

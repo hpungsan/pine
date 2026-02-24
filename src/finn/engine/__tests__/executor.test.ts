@@ -1620,6 +1620,40 @@ describe("execute - thrown exception logging", () => {
     expect(calls.some((m) => m.includes("raw string error"))).toBe(true);
     warnSpy.mockRestore();
   });
+
+  test("truncates long error messages to 200 chars", async () => {
+    const warnSpy = spyOn(console, "warn");
+    const longMessage = "x".repeat(500);
+
+    const step = createMockStep({
+      id: "long-error-step",
+      maxRetries: 0,
+      run: async () => {
+        throw new Error(longMessage);
+      },
+    });
+
+    const ctx = createMockContext(store);
+    await execute({
+      steps: [step],
+      ctx,
+      backoff: FAST_BACKOFF,
+      owner_id: "test-owner",
+      workflow: "plan",
+      args: {},
+    });
+
+    const calls = warnSpy.mock.calls.map((args) =>
+      args.map(String).join(" "),
+    );
+    const logLine = calls.find((m) => m.includes("long-error-step"));
+    expect(logLine).toBeDefined();
+    // Full 500-char message should NOT appear
+    expect(logLine).not.toContain(longMessage);
+    // Truncated to 200 chars + ellipsis
+    expect(logLine).toContain("x".repeat(200) + "…");
+    warnSpy.mockRestore();
+  });
 });
 
 describe("execute - crash recovery hardening", () => {
