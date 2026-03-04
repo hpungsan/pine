@@ -12,9 +12,11 @@ export function GhCloneDialog({ onClone, onCancel }: Props) {
   const [repos, setRepos] = useState<GhRepo[]>([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('')
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null)
+  const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [cloning, setCloning] = useState(false)
+
   const [error, setError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -23,7 +25,7 @@ export function GhCloneDialog({ onClone, onCancel }: Props) {
         if (cancelled) return
         setRepos(result)
       })
-      .catch(() => {})
+      .catch(() => { if (!cancelled) setLoadError(true) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [])
@@ -38,7 +40,7 @@ export function GhCloneDialog({ onClone, onCancel }: Props) {
 
   const username = repos.length > 0 ? repos[0].nameWithOwner.split('/')[0] : null
 
-  const selectedRepo = selectedIdx !== null ? filtered[selectedIdx] ?? null : null
+  const selectedRepo = selectedKey !== null ? filtered.find((r) => r.nameWithOwner === selectedKey) ?? null : null
 
   const handleClone = async () => {
     if (!selectedRepo || cloning) return
@@ -63,16 +65,11 @@ export function GhCloneDialog({ onClone, onCancel }: Props) {
     const handler = (e: KeyboardEvent) => {
       if (cloning) return
       if (e.key === 'Escape') onCancel()
-      if (e.key === 'Enter' && selectedRepo) handleCloneRef.current()
+      if (e.key === 'Enter' && selectedRepo) { e.preventDefault(); handleCloneRef.current() }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   }, [onCancel, cloning, selectedRepo])
-
-  // Reset selection when filter changes
-  useEffect(() => {
-    setSelectedIdx(null)
-  }, [filter])
 
   return (
     <div className={styles.overlay} onClick={cloning ? undefined : onCancel}>
@@ -84,7 +81,7 @@ export function GhCloneDialog({ onClone, onCancel }: Props) {
         <input
           className={styles.filterInput}
           value={filter}
-          onChange={(e) => setFilter(e.target.value)}
+          onChange={(e) => { setFilter(e.target.value); setSelectedKey(null); setError(null) }}
           placeholder="Filter repos..."
           autoFocus
           disabled={cloning}
@@ -93,6 +90,8 @@ export function GhCloneDialog({ onClone, onCancel }: Props) {
 
         {loading ? (
           <div className={styles.loading}>Loading repos...</div>
+        ) : loadError ? (
+          <div className={styles.loading}>Failed to load repos</div>
         ) : (
           <div className={styles.repoList}>
             {filtered.length === 0 && (
@@ -101,8 +100,8 @@ export function GhCloneDialog({ onClone, onCancel }: Props) {
             {filtered.map((repo, i) => (
               <div
                 key={repo.nameWithOwner}
-                className={`${styles.repoItem} ${selectedIdx === i ? styles.repoItemSelected : ''}`}
-                onClick={() => setSelectedIdx(i)}
+                className={`${styles.repoItem} ${selectedKey === repo.nameWithOwner ? styles.repoItemSelected : ''}`}
+                onClick={() => { setSelectedKey(repo.nameWithOwner); setError(null) }}
                 data-testid="gh-repo-item"
               >
                 <div className={styles.repoNameRow}>

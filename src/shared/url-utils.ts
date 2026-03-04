@@ -21,9 +21,16 @@ export function repoNameFromUrl(url: string): string | null {
 
 /**
  * Basic format check for git clone URLs.
- * Must start with https://, http://, git@, or ssh://.
+ * Requires a recognised protocol AND a path component after the host.
+ * Rejects bare protocols (https://) and host-only URLs (https://github.com).
  */
 export function looksLikeGitUrl(url: string): boolean {
   const trimmed = url.trim()
-  return /^(https?:\/\/|git@|ssh:\/\/)/.test(trimmed)
+  // HTTPS / HTTP: host + at least one path segment
+  if (/^https?:\/\/[^/]+\/\S+/.test(trimmed)) return true
+  // SSH shorthand: git@host:path (path must be non-empty)
+  if (/^git@[^:]+:\S+/.test(trimmed)) return true
+  // SSH protocol: ssh://host/path
+  if (/^ssh:\/\/[^/]+\/\S+/.test(trimmed)) return true
+  return false
 }

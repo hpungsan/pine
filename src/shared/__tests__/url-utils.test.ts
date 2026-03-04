@@ -68,4 +68,30 @@ describe('looksLikeGitUrl', () => {
   test('ftp is not a git URL', () => {
     expect(looksLikeGitUrl('ftp://host/repo')).toBe(false)
   })
+
+  test('bare https protocol rejected', () => {
+    expect(looksLikeGitUrl('https://')).toBe(false)
+  })
+
+  test('host-only HTTPS rejected', () => {
+    expect(looksLikeGitUrl('https://github.com')).toBe(false)
+  })
+
+  test('host with trailing slash rejected', () => {
+    expect(looksLikeGitUrl('https://github.com/')).toBe(false)
+  })
+
+  test('SSH shorthand without path rejected', () => {
+    expect(looksLikeGitUrl('git@host:')).toBe(false)
+  })
+
+  test('SSH protocol without path rejected', () => {
+    expect(looksLikeGitUrl('ssh://host/')).toBe(false)
+  })
+
+  test('single-segment path accepted', () => {
+    expect(looksLikeGitUrl('https://myhost/repo.git')).toBe(true)
+    expect(looksLikeGitUrl('git@host:repo')).toBe(true)
+    expect(looksLikeGitUrl('ssh://host/repo')).toBe(true)
+  })
 })

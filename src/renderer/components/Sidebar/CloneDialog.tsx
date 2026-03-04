@@ -38,7 +38,7 @@ export function CloneDialog({ onClone, onCancel }: Props) {
     const handler = (e: KeyboardEvent) => {
       if (cloning) return
       if (e.key === 'Escape') onCancel()
-      if (e.key === 'Enter' && valid) handleCloneRef.current()
+      if (e.key === 'Enter' && valid) { e.preventDefault(); handleCloneRef.current() }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)

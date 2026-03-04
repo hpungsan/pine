@@ -21,15 +21,12 @@ export class GhService {
   }
 
   async ghListRepos(): Promise<GhRepo[]> {
-    try {
-      const out = await gh([
-        'repo', 'list',
-        '--json', 'name,nameWithOwner,url,sshUrl,description,updatedAt,isPrivate',
-        '--limit', '100',
-      ])
-      return JSON.parse(out) as GhRepo[]
-    } catch {
-      return []
-    }
+    const out = await gh([
+      'repo', 'list',
+      '--json', 'name,nameWithOwner,url,sshUrl,description,updatedAt,isPrivate',
+      '--limit', '100',
+    ])
+    if (!out) return []
+    return JSON.parse(out) as GhRepo[]
   }
 }

@@ -3,7 +3,7 @@ export interface GhRepo {
   nameWithOwner: string
   sshUrl: string
   url: string
-  description: string
+  description: string | null
   updatedAt: string
   isPrivate: boolean
 }
