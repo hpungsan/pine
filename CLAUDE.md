@@ -13,17 +13,21 @@ src/
   shared/
     constants.ts         — Shared constants (UUID_RE)
     ipc-channels.ts      — IPC channel name constants
+    error-messages.ts    — Error code → user-facing message map
+    url-utils.ts         — Git URL parsing (repoNameFromUrl, looksLikeGitUrl)
+    gh-types.ts          — Shared GhRepo type for GitHub CLI integration
   main/
     index.ts             — App lifecycle, window, menu bar (Terminal menu)
-    ipc.ts               — IPC handler registry (PTY, state, git, project, pine)
+    ipc.ts               — IPC handler registry (PTY, state, git, gh, project, pine)
     session-utils.ts     — Pure functions for session path encoding, JSONL parsing
     pty-manager.ts       — PTY spawn/write/resize/destroy/reattach
-    git-service.ts       — Git operations (branch, remote, root, worktree CRUD)
+    git-service.ts       — Git operations (branch, remote, root, worktree CRUD, clone)
+    gh-service.ts        — GitHub CLI integration (gh auth status, gh repo list)
     hooks-manager.ts     — CC hook script generation + project-local config
     status-watcher.ts    — Polls /tmp marker files for agent activity/notify
     git-head-watcher.ts  — fs.watch on HEAD files for instant branch detection (supports worktree-as-project)
   preload/
-    index.ts             — contextBridge API (pty, state, git, project, app, menu, pine)
+    index.ts             — contextBridge API (pty, state, git, gh, project, app, menu, pine)
   renderer/
     index.html           — HTML entry with CSP
     index.tsx            — React entry + hydration
@@ -31,7 +35,7 @@ src/
     styles/              — design-tokens.css, global.css
     hooks/               — useShortcuts.ts (menu event listeners)
     store/               — Zustand store, types, persistence
-    components/          — Sidebar/, TabBar/, Terminal/, BottomPanel/
+    components/          — Sidebar/, TabBar/, Terminal/, BottomPanel/, CloneDialog, GhCloneDialog
   finn/
     artifacts/               — SQLite artifact store (types, store interface, sqlite impl, normalize, errors)
     engine/                  — Step execution harness (executor, run-writer, event-fold, idempotency, batch, semaphore)
@@ -184,8 +188,9 @@ Finn State (SQLite via ArtifactStore — separate from Pine UI state)
 - Each agent is a separate PTY + xterm.js instance. All terminals stay mounted in DOM (hidden when inactive).
 - Agents marked dead on startup. Click to resume. Orphan PTYs killed on hydration.
 - Per-project storage: global state in `state.json`, project data in `projects/<id>.json`.
-- Git awareness via `GitService` — shells out to `git` via `execFile`. Handles branch listing, worktree CRUD, and branch cleanup. Non-git directories allowed (degraded mode).
-- Project switcher in sidebar header. Opening a directory auto-detects git root.
+- Git awareness via `GitService` — shells out to `git` via `execFile`. Handles branch listing, worktree CRUD, clone, and branch cleanup. Non-git directories allowed (degraded mode).
+- GitHub CLI integration via `GhService` — shells out to `gh` via `execFile`. Provides repo listing for clone-from-GitHub flow. Hidden when `gh` is not installed or not authed.
+- Project switcher in sidebar header. Opening a directory auto-detects git root. Clone Repository (URL) and Clone from GitHub (repo picker) available in both the project dropdown and empty state.
 - Agent status tracked via CC hooks (activity.sh / notify.sh) + `/tmp` marker files polled by `StatusWatcher`. Hook config written to the agent's CWD (not project root) so worktree agents get their own `.claude/settings.local.json`. `PINE_AGENT_ID` injected into agent PTY env.
 - Status dots synced between sidebar and tab bar: running (cyan/spinning), needs attention (amber/pulsing), idle (grey), dead (hidden). Details in DESIGN.md.
 

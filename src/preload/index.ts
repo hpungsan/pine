@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { homedir } from 'os'
 import { IPC } from '../shared/ipc-channels'
+import type { GhRepo } from '../shared/gh-types'
 
 const api = {
   pty: {
@@ -60,6 +61,15 @@ const api = {
       ipcRenderer.invoke(IPC.GIT_GET_MERGED_BRANCHES, repoPath) as Promise<string[]>,
     deleteBranch: (repoPath: string, branch: string) =>
       ipcRenderer.invoke(IPC.GIT_DELETE_BRANCH, repoPath, branch) as Promise<void>,
+    clone: (url: string, parentDir: string) =>
+      ipcRenderer.invoke(IPC.GIT_CLONE, url, parentDir) as Promise<string>,
+  },
+
+  gh: {
+    available: () =>
+      ipcRenderer.invoke(IPC.GH_AVAILABLE) as Promise<boolean>,
+    listRepos: () =>
+      ipcRenderer.invoke(IPC.GH_LIST_REPOS) as Promise<GhRepo[]>,
   },
 
   project: {

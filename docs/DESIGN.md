@@ -17,7 +17,9 @@ Pine is the workspace layer for this. A desktop app where you spawn, organize, a
 A **Project** is the top-level container representing a repo or directory. Projects provide git awareness (branch display, remote URL detection) when inside a git repo. Non-git directories work in degraded mode (no branch display, no worktree features).
 
 - **Open Project**: Select a directory via native picker. Pine auto-detects the git root (if inside a repo) and uses it as the project path.
-- **Project Switcher**: Dropdown in sidebar header. Switch between projects, open new ones, remove existing ones.
+- **Clone Repository**: Paste a git URL (HTTPS, SSH, or SSH with port), pick a parent directory via native picker, clone, auto-open as project. URL validated via `looksLikeGitUrl()`, repo name derived via `repoNameFromUrl()`. Available in project dropdown and empty state.
+- **Clone from GitHub**: Browse your own GitHub repos (via `gh` CLI), filter by name/description, pick one, pick parent directory, clone via SSH URL, auto-open. Only shown when `gh` is installed and authenticated. Repos listed via `gh repo list --json --limit 100`.
+- **Project Switcher**: Dropdown in sidebar header. Switch between projects, open new ones, clone repos, remove existing ones.
 - **Per-project storage**: Each project's state (workspaces, agents) is stored in `~/.pine/projects/<id>.json`. Global state (project list, theme, font size) stays in `~/.pine/state.json`.
 
 ### Workspaces

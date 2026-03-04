@@ -7,6 +7,7 @@ import { IPC } from '../shared/ipc-channels'
 import { UUID_RE } from '../shared/constants'
 import { PtyManager } from './pty-manager'
 import { GitService } from './git-service'
+import { GhService } from './gh-service'
 import { HooksManager } from './hooks-manager'
 import { GitHeadWatcher } from './git-head-watcher'
 import {
@@ -19,6 +20,7 @@ import {
 
 const ptyManager = new PtyManager()
 const gitService = new GitService()
+const ghService = new GhService()
 const hooksManager = new HooksManager()
 let gitHeadWatcher: GitHeadWatcher | null = null
 const STATE_DIR = process.env.PINE_STATE_DIR || join(homedir(), '.pine')
@@ -136,6 +138,19 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
 
   ipcMain.handle(IPC.GIT_DELETE_BRANCH, async (_e, repoPath: string, branch: string) => {
     return gitService.deleteBranch(repoPath, branch)
+  })
+
+  ipcMain.handle(IPC.GIT_CLONE, async (_e, url: string, parentDir: string) => {
+    return gitService.clone(url, parentDir)
+  })
+
+  // ── GitHub CLI handlers ──
+  ipcMain.handle(IPC.GH_AVAILABLE, async () => {
+    return ghService.ghAvailable()
+  })
+
+  ipcMain.handle(IPC.GH_LIST_REPOS, async () => {
+    return ghService.ghListRepos()
   })
 
   // ── Per-project persistence ──
