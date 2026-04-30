@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { homedir } from 'os'
 import { IPC } from '../shared/ipc-channels'
 import type { GhRepo } from '../shared/gh-types'
@@ -95,6 +95,7 @@ const api = {
     deleteClaudeSession: (projectPath: string, sessionId: string) =>
       ipcRenderer.invoke(IPC.APP_DELETE_CLAUDE_SESSION, projectPath, sessionId) as Promise<void>,
     getHomeDir: () => homedir(),
+    getPathForFile: (file: File) => webUtils.getPathForFile(file),
   },
 
   menu: {

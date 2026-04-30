@@ -55,9 +55,10 @@ const lightTermTheme = {
 interface Props {
   ptyId: string
   active: boolean
+  mode: 'agent' | 'shell'
 }
 
-export function TerminalPanel({ ptyId, active }: Props) {
+export function TerminalPanel({ ptyId, active, mode }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
@@ -119,6 +120,52 @@ export function TerminalPanel({ ptyId, active }: Props) {
     term.onResize(({ cols, rows }) => window.api.pty.resize(ptyId, cols, rows))
     const unsubData = window.api.pty.onData(ptyId, (data) => term.write(data))
 
+    // Finder drops + Cmd+V → path text. Agent: bracketed paste, newline-joined
+    // (CC's TUI converts to image attachments). Shell: shell-quoted argv, no markers.
+    function pathsFromFiles(list: FileList | null | undefined): string[] {
+      if (!list) return []
+      const out: string[] = []
+      for (let i = 0; i < list.length; i++) {
+        const f = list.item(i)
+        if (!f) continue
+        const p = window.api.app.getPathForFile(f)
+        if (p) out.push(p)
+      }
+      return out
+    }
+    function shellQuote(p: string): string {
+      return "'" + p.replace(/'/g, "'\\''") + "'"
+    }
+    function injectPaths(paths: string[]) {
+      if (!paths.length) return
+      if (mode === 'agent') {
+        window.api.pty.write(ptyId, '\x1b[200~' + paths.join('\n') + '\x1b[201~')
+      } else {
+        window.api.pty.write(ptyId, paths.map(shellQuote).join(' ') + ' ')
+      }
+    }
+    const onPaste = (e: ClipboardEvent) => {
+      const paths = pathsFromFiles(e.clipboardData?.files)
+      if (paths.length === 0) return
+      e.preventDefault()
+      e.stopPropagation()
+      injectPaths(paths)
+    }
+    const onDragOver = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
+    }
+    const onDrop = (e: DragEvent) => {
+      const paths = pathsFromFiles(e.dataTransfer?.files)
+      if (paths.length === 0) return
+      e.preventDefault()
+      e.stopPropagation()
+      injectPaths(paths)
+      term.focus()
+    }
+    termDiv.addEventListener('paste', onPaste, true)
+    termDiv.addEventListener('dragover', onDragOver)
+    termDiv.addEventListener('drop', onDrop)
+
     const focusTimer = setTimeout(() => term.focus(), 50)
 
     return () => {
@@ -126,6 +173,9 @@ export function TerminalPanel({ ptyId, active }: Props) {
       clearTimeout(focusTimer)
       observer.disconnect()
       clearTimeout(resizeTimer)
+      termDiv.removeEventListener('paste', onPaste, true)
+      termDiv.removeEventListener('dragover', onDragOver)
+      termDiv.removeEventListener('drop', onDrop)
       unsubData()
       term.dispose()
       termRef.current = null

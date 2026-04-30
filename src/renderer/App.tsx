@@ -39,6 +39,7 @@ export function App() {
                     key={agent.ptyId!}
                     ptyId={agent.ptyId!}
                     active={!settingsOpen && agent.attached && agent.id === activeAgentId}
+                    mode="agent"
                   />
                 ))}
 
