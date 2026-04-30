@@ -8,7 +8,7 @@ Not an IDE — the control plane that sits alongside your IDE.
 
 ## Features
 
-- **Projects** — Open any directory as a project, auto-detects git root
+- **Projects** — Open any directory as a project, auto-detects git root. Clone from URL or GitHub.
 - **Workspaces** — Organize agents into collapsible folders within a project
 - **Worktrees** — Create isolated workspaces on separate branches via `git worktree`
 - **Agents** — Each agent is an embedded terminal running a Claude Code session

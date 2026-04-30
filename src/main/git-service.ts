@@ -2,6 +2,7 @@ import { execFile } from 'child_process'
 import { existsSync } from 'fs'
 import { copyFile, readdir } from 'fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'path'
+import { looksLikeGitUrl, repoNameFromUrl } from '../shared/url-utils'
 
 function git(args: string[], cwd: string): Promise<string> {
   return new Promise((res, rej) => {
@@ -317,6 +318,36 @@ export class GitService {
 
   private async hasRemote(repoPath: string, remoteName: string): Promise<boolean> {
     return git(['remote', 'get-url', remoteName], repoPath).then(() => true, () => false)
+  }
+
+  async clone(url: string, parentDir: string): Promise<string> {
+    if (!looksLikeGitUrl(url)) {
+      throw new Error('Invalid git URL. Must start with https://, http://, git@, or ssh://')
+    }
+    const repoName = repoNameFromUrl(url)
+    if (!repoName) {
+      throw new Error('Could not derive repository name from URL')
+    }
+    const destPath = join(parentDir, repoName)
+    ensureWithinParent(parentDir, destPath)
+    if (existsSync(destPath)) {
+      throw new Error('CLONE_DEST_EXISTS')
+    }
+    return new Promise((res, rej) => {
+      execFile(
+        'git',
+        ['clone', '--', url, destPath],
+        { timeout: 5 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 },
+        (err, _stdout, stderr) => {
+          if (err) {
+            const fatal = stderr?.match(/fatal: (.+)/)?.[1]?.trim()
+            rej(new Error(fatal ?? 'Clone failed'))
+          } else {
+            res(destPath)
+          }
+        },
+      )
+    })
   }
 
   private async isRegisteredWorktree(repoPath: string, worktreePath: string): Promise<boolean> {

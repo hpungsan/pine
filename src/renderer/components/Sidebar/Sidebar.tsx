@@ -1,8 +1,10 @@
-import { useState, useCallback, useMemo, useRef } from 'react'
+import { useState, useCallback, useMemo, useRef, useEffect } from 'react'
 import { useAppStore, isRecentlyNotified } from '../../store/app-store'
 import { AgentMenu } from './AgentMenu'
 import { NewAgentDialog } from './NewAgentDialog'
 import { NewWorkspaceDialog } from './NewWorkspaceDialog'
+import { CloneDialog } from './CloneDialog'
+import { GhCloneDialog } from './GhCloneDialog'
 import { ConfirmDialog } from './ConfirmDialog'
 import styles from './Sidebar.module.css'
 
@@ -38,13 +40,25 @@ export function Sidebar() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [newAgentWorkspaceId, setNewAgentWorkspaceId] = useState<string | null>(null)
   const [showNewWorkspace, setShowNewWorkspace] = useState(false)
+  const [showClone, setShowClone] = useState(false)
+  const [showGhClone, setShowGhClone] = useState(false)
+  const [ghAvailable, setGhAvailable] = useState(false)
   const [projectDropdownOpen, setProjectDropdownOpen] = useState(false)
   const [expandedBranchId, setExpandedBranchId] = useState<string | null>(null)
+
+  useEffect(() => {
+    window.api.gh.available().then(setGhAvailable)
+  }, [])
 
   const handleOpenProject = useCallback(async () => {
     setProjectDropdownOpen(false)
     const dir = await window.api.app.selectDirectory()
     if (dir) await openProject(dir)
+  }, [openProject])
+
+  const handleClone = useCallback(async (url: string, parentDir: string) => {
+    const clonedPath = await window.api.git.clone(url, parentDir)
+    await openProject(clonedPath)
   }, [openProject])
 
   const handleAgentClick = useCallback((agent: { id: string; status: 'alive' | 'dead'; attached: boolean }) => {
@@ -173,6 +187,22 @@ export function Sidebar() {
                 <button className={styles.dropdownAction} onClick={handleOpenProject}>
                   Open Project...
                 </button>
+                <button
+                  className={styles.dropdownAction}
+                  onClick={() => { setProjectDropdownOpen(false); setShowClone(true) }}
+                  data-testid="clone-repo-btn"
+                >
+                  Clone Repository...
+                </button>
+                {ghAvailable && (
+                  <button
+                    className={styles.dropdownAction}
+                    onClick={() => { setProjectDropdownOpen(false); setShowGhClone(true) }}
+                    data-testid="gh-clone-btn"
+                  >
+                    Clone from GitHub...
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -187,6 +217,22 @@ export function Sidebar() {
             <button className={styles.openProjectBtn} onClick={handleOpenProject}>
               Open Project
             </button>
+            <button
+              className={styles.cloneProjectBtn}
+              onClick={() => setShowClone(true)}
+              data-testid="clone-repo-empty-btn"
+            >
+              Clone Repository
+            </button>
+            {ghAvailable && (
+              <button
+                className={styles.cloneProjectBtn}
+                onClick={() => setShowGhClone(true)}
+                data-testid="gh-clone-empty-btn"
+              >
+                Clone from GitHub
+              </button>
+            )}
           </div>
         )}
 
@@ -399,6 +445,20 @@ export function Sidebar() {
             if (ok) setShowNewWorkspace(false)
           }}
           onCancel={() => setShowNewWorkspace(false)}
+        />
+      )}
+
+      {showClone && (
+        <CloneDialog
+          onClone={handleClone}
+          onCancel={() => setShowClone(false)}
+        />
+      )}
+
+      {showGhClone && (
+        <GhCloneDialog
+          onClone={handleClone}
+          onCancel={() => setShowGhClone(false)}
         />
       )}
 

@@ -49,6 +49,7 @@ export function BottomPanel() {
             key={shell.ptyId}
             ptyId={shell.ptyId}
             active={shell.id === activeBottomShellId}
+            mode="shell"
           />
         ))}
       </div>

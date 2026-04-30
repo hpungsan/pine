@@ -43,17 +43,20 @@ UI for selecting the working directory when creating a new agent, instead of alw
 
 **Decision:** Defer. For Phase 1, default to the user's home directory or a configured default. Users can `cd` in the terminal.
 
-### Image Paste Support
+### Image Paste — Clipboard Image Data (v2)
 
-Allow users to paste or drag-and-drop images into agent terminals. Claude Code supports image file paths natively, but xterm.js has no built-in image paste handling.
+V1 ships Finder-sourced images only: drag-and-drop from Finder, and Cmd+C/Cmd+V from Finder (file URLs on the pasteboard). V2 extends paste to handle raw image *data* on the clipboard.
 
-**Approach:** Intercept Ctrl+V at the Electron/DOM level before xterm.js consumes it. Use Electron's `clipboard.readImage()` to detect image data, save to a temp file (`~/.pine/tmp/paste-<timestamp>.png`), and inject the file path into the PTY input buffer. Cleanup temp files on quit.
+**Sources not covered by v1:**
+- macOS screenshots (Cmd+Shift+Ctrl+4) — image bytes on clipboard, no file path
+- Images copied from browsers, Slack, Preview, etc. — same: bytes, not a path
+- Screenshot tools (CleanShot, Shottr) when configured to copy image instead of save
 
-**Scope:** ~100-150 lines across 4-5 files (IPC handler for clipboard image read + save, paste interceptor in TerminalPanel, temp file cleanup).
+**Approach:** When intercepting Cmd+V, if `clipboard.read('public.file-url')` is empty, fall back to `clipboard.readImage()`. If non-empty, write PNG bytes to `~/.pine/tmp/paste-<timestamp>.png` and inject that path into the PTY. Cleanup temp files on quit (or LRU cap the directory).
 
-**Limitation:** Claude Code expects the user to reference the image path in their message text. Injecting the path alone doesn't auto-attach it — user still types around it. Not as seamless as native terminal Ctrl+V which directly attaches to the current input.
+**Scope:** ~50-80 lines on top of v1 (IPC handler for image-write, paste handler fallback branch, temp dir cleanup hook).
 
-**Decision:** Defer. Functional but not seamless. Revisit if Claude Code adds a programmatic image attachment mechanism.
+**Decision:** Defer until users ask. V1 covers the Finder workflow; screenshot-paste is the next obvious gap.
 
 ### Workspace Persistence Toggle
 

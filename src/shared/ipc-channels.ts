@@ -25,6 +25,11 @@ export const IPC = {
   GIT_PRUNE_WORKTREES: 'git:prune-worktrees',
   GIT_GET_MERGED_BRANCHES: 'git:get-merged-branches',
   GIT_DELETE_BRANCH: 'git:delete-branch',
+  GIT_CLONE: 'git:clone',
+
+  // GitHub CLI
+  GH_AVAILABLE: 'gh:available',
+  GH_LIST_REPOS: 'gh:list-repos',
 
   // Per-project persistence
   PROJECT_SAVE: 'project:save',
